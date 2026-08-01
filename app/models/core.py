@@ -70,6 +70,20 @@ class Restaurant(TimestampMixin, Base):
     # authentication at all — see app/security/apikeys.py.
     api_key_hash: Mapped[str | None] = mapped_column(Text)
 
+    # The Supabase account that owns this kitchen.
+    #
+    # ⚠️ NULL MEANS "SEEDED, NOBODY OWNS IT". All six demo kitchens are NULL
+    # and stay NULL — that is what keeps the demo working untouched while real
+    # signups get kitchens of their own. Before this column the website used
+    # one API key for every visitor, so every account WAS the same kitchen.
+    #
+    # UNIQUE, so one account can never end up holding two kitchens: the claim
+    # in app/api/kitchens.py is idempotent and the database enforces it rather
+    # than trusting it.
+    auth_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), unique=True
+    )
+
     # 0.000 - 1.000. New restaurants bootstrap at neutral (P9-01).
     reputation: Mapped[Decimal] = mapped_column(
         Numeric(5, 4),
