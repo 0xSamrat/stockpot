@@ -24,6 +24,17 @@ const PUBLIC = [
   "/judge",
   "/auth",
   "/onboarding/waste",
+  // ⚠️ THE JUDGE PAGE AND ITS ROUTE HANDLER MUST MATCH.
+  //
+  // Judge mode exists for a stranger with no account — that is the entire
+  // point of it. Making the page public but its API private meant the fetch
+  // got redirected to /login, res.json() threw on the redirect body, and the
+  // visitor saw "Could not reach the market. Is the API running?" while both
+  // servers were perfectly healthy.
+  //
+  // This route creates a SHORTAGE listing and reads back agent decisions. It
+  // spends nothing and reveals nothing about any kitchen's credentials.
+  "/api/judge",
 ];
 
 export async function proxy(request: NextRequest) {
@@ -75,9 +86,13 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     /*
-      Everything except static assets and images. Route handlers under /api
-      ARE included, because they act with a kitchen's key and must not be
-      callable by a signed-out browser.
+      Everything except static assets and images.
+
+      Route handlers under /api are covered too — they act with a kitchen's
+      API key and must not be callable by a signed-out browser. The ONE
+      exception is /api/judge, listed in PUBLIC above: judge mode is for
+      strangers by design. /api/fulfilment stays protected — it drives the
+      handover and the charge.
     */
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
