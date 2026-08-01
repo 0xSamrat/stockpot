@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { api, money, type Waste } from "@/lib/api";
+import { requireKitchen, serviceHeaders } from "@/lib/session";
 
 export const metadata = { title: "Stockpot — what you throw away" };
 export const dynamic = "force-dynamic";
@@ -26,9 +27,15 @@ export default async function WastePage({
   const { rate } = await searchParams;
   const query = rate ? `?spoilage_rate=${encodeURIComponent(rate)}` : "";
 
+  // THEIR waste, not the shared demo kitchen's. `allowUnfinished` because
+  // this is a setup screen — it has to work before setup is finished.
+  const { user } = await requireKitchen({ allowUnfinished: true });
+
   let waste: Waste;
   try {
-    waste = await api<Waste>(`/onboarding/waste${query}`);
+    waste = await api<Waste>(`/onboarding/waste${query}`, {
+      headers: serviceHeaders(user.id),
+    });
   } catch (err) {
     return (
       <Problem
