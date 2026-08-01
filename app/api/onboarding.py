@@ -1,5 +1,6 @@
 """Onboarding — the first two minutes of a new kitchen's life.
 
+    POST /onboarding/pos        step 1 — connect a till. THE ONE GATE.
     GET  /onboarding/waste      step 2 — what you throw away
     POST /onboarding/link-code  step 7 — a code that links your phone
     GET  /onboarding/state      where this kitchen has got to
@@ -8,9 +9,9 @@
 that **only connecting Square is a gate** — everything else is progressive, and
 a kitchen that stops halfway still keeps what it has.
 
-⚠️ NO ACCOUNT SYSTEM EXISTS. Identity is the API key, exactly as everywhere
-else in this app. Real signup is the prerequisite for the web screens and is
-called out as open question 1 in the plan.
+Identity is the API key OR the website's service path — see `app/api/auth.py`.
+Signing up now creates a kitchen of its own (`POST /kitchens`), so these are no
+longer questions about a hypothetical account.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import current_restaurant
 from app.brain.waste import DEFAULT_WINDOW_DAYS, estimate_waste
+from app.clients import pos_store
 from app.config import get_settings
 from app.db import get_session
 from app.models import (
@@ -35,7 +37,8 @@ from app.models import (
     StockSnapshot,
     UsageDaily,
 )
-from app.onboarding import linking
+from app.onboarding import linking, starter
+from app.security.crypto import EncryptionNotConfigured
 
 log = structlog.get_logger("app.api.onboarding")
 
@@ -168,6 +171,94 @@ class LinkCodeResponse(BaseModel):
     expires_in_seconds: int
     sms_link: str
     instructions: str
+
+
+class ConnectPosRequest(BaseModel):
+    """Two ways to pass step 1, and only two."""
+
+    # "square" needs a real access token. "sample" writes a starter history so
+    # a new kitchen is not staring at an empty screen.
+    provider: str = Field(default="sample", pattern="^(square|sample)$")
+    access_token: str | None = None
+    account_id: str | None = None
+
+
+class ConnectPosResponse(BaseModel):
+    connected: bool
+    provider: str
+    detail: str
+    starter_history: dict | None = None
+
+
+@router.post("/pos", response_model=ConnectPosResponse)
+async def connect_pos(
+    body: ConnectPosRequest,
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> ConnectPosResponse:
+    """Step 1 — the ONE gate. Everything else in onboarding is progressive.
+
+    ⚠️ `sample` IS NOT A FAKE SQUARE CONNECTION. It records the provider as
+    `fake`, which is a value the schema already knows, and the starter orders
+    it writes are labelled `"source": "generated"` so `GET /data-sources`
+    never counts them as real sales. A demo that quietly passes made-up
+    numbers off as real trading is the one thing this project must not do.
+    """
+    if body.provider == "square":
+        if not body.access_token:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "an access token is required to connect Square",
+            )
+        try:
+            await pos_store.save_connection(
+                session,
+                restaurant_id=me.id,
+                provider="square",
+                account_id=body.account_id or "unknown",
+                access_token=body.access_token,
+            )
+        except EncryptionNotConfigured as exc:
+            # Never write the token in the clear instead.
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                f"cannot store the token safely: {exc}",
+            ) from exc
+        await session.commit()
+        log.info(
+            "onboarding.pos_connected", restaurant_id=str(me.id), provider="square"
+        )
+        return ConnectPosResponse(
+            connected=True,
+            provider="square",
+            detail="Square connected. Your sales will sync from here.",
+        )
+
+    # --- sample -----------------------------------------------------------
+    await pos_store.save_connection(
+        session,
+        restaurant_id=me.id,
+        provider="fake",
+        account_id=f"sample-{me.id}",
+        # Not a credential. There is no account behind this and nothing will
+        # ever be sent to it — the column is NOT NULL and encrypted, so it
+        # gets a value that says exactly what it is.
+        access_token="sample-data-no-real-account",
+    )
+    history = await starter.give_starter_history(session, me.id)
+    await session.commit()
+
+    log.info("onboarding.pos_connected", restaurant_id=str(me.id), provider="sample")
+    return ConnectPosResponse(
+        connected=True,
+        provider="sample",
+        detail=(
+            "Started with sample sales so you can see the app work. "
+            "Connect Square whenever you are ready and it will use your real "
+            "figures instead."
+        ),
+        starter_history=history,
+    )
 
 
 @router.post("/link-code", response_model=LinkCodeResponse)

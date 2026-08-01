@@ -212,3 +212,107 @@ async def test_a_rubbish_user_id_is_refused_not_crashed(client):
         headers={SERVICE_HEADER: SERVICE_KEY, USER_HEADER: "not-a-uuid"},
     )
     assert res.status_code == 401
+
+
+# ==========================================================================
+# Step 1 — the gate a new kitchen has to pass
+# ==========================================================================
+
+
+@pytest.fixture
+async def signed_up(client):
+    """A freshly claimed kitchen, exactly as the website leaves one."""
+    user = uuid.uuid4()
+    res = await client.post(
+        "/kitchens", json={"name": "New Kitchen"}, headers=svc(user)
+    )
+    return {"user": user, "headers": svc(user), "body": res.json()}
+
+
+async def test_a_new_kitchen_has_not_passed_the_gate(signed_up, client):
+    """It must start blocked, or the gate means nothing."""
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    step_one = next(s for s in state["steps"] if s["step"] == 1)
+    assert step_one["gate"] is True
+    assert step_one["done"] is False
+
+
+async def test_sample_data_passes_the_gate(signed_up, client):
+    res = await client.post(
+        "/onboarding/pos", json={"provider": "sample"}, headers=signed_up["headers"]
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["connected"] is True
+
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    step_one = next(s for s in state["steps"] if s["step"] == 1)
+    assert step_one["done"] is True
+
+
+async def test_sample_data_gives_the_kitchen_something_to_work_with(signed_up, client):
+    """Without history the waste number is blank and the agent has nothing to
+    reason about — the signup path would dead-end on an empty screen."""
+    await client.post(
+        "/onboarding/pos", json={"provider": "sample"}, headers=signed_up["headers"]
+    )
+    waste = (await client.get("/onboarding/waste", headers=signed_up["headers"])).json()
+
+    assert waste["ready"] is True
+    assert waste["basis"] == "estimate", "it must never claim to be measured"
+    assert waste["days_with_data"] > 0
+
+
+async def test_starter_history_is_labelled_as_generated(signed_up, client, db_session):
+    """It must never be counted as real Square sales."""
+    from sqlalchemy import select
+
+    from app.models import OrderRaw
+
+    await client.post(
+        "/onboarding/pos", json={"provider": "sample"}, headers=signed_up["headers"]
+    )
+    rid = uuid.UUID(signed_up["body"]["restaurant_id"])
+    rows = (
+        (
+            await db_session.execute(
+                select(OrderRaw).where(OrderRaw.restaurant_id == rid)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert rows
+    assert all(r.payload_jsonb["raw"]["source"] == "generated" for r in rows), (
+        "starter sales must never be counted as real Square trading"
+    )
+
+
+async def test_clicking_sample_twice_does_not_double_the_history(signed_up, client):
+    """Idempotent by inspection — a second click must not write 45 more days."""
+    first = await client.post(
+        "/onboarding/pos", json={"provider": "sample"}, headers=signed_up["headers"]
+    )
+    second = await client.post(
+        "/onboarding/pos", json={"provider": "sample"}, headers=signed_up["headers"]
+    )
+    assert first.json()["starter_history"]["created"] is True
+    assert second.json()["starter_history"]["created"] is False
+
+
+async def test_connecting_square_without_a_token_is_refused(signed_up, client):
+    res = await client.post(
+        "/onboarding/pos", json={"provider": "square"}, headers=signed_up["headers"]
+    )
+    assert res.status_code == 422
+
+
+async def test_an_unknown_provider_is_refused(signed_up, client):
+    res = await client.post(
+        "/onboarding/pos", json={"provider": "sqaure"}, headers=signed_up["headers"]
+    )
+    assert res.status_code == 422
+
+
+async def test_the_gate_cannot_be_passed_without_signing_in(client):
+    res = await client.post("/onboarding/pos", json={"provider": "sample"})
+    assert res.status_code == 401
