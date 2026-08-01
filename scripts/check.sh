@@ -22,7 +22,10 @@ echo "$H" | grep -q '"status": *"ok"' && ok "app answering on :${PORT}" \
   || bad "app is not answering on :${PORT} — run: make demo"
 
 Q() { docker compose exec -T postgres psql -U stockpot -d stockpot -tAc "$1" 2>/dev/null | tr -d ' '; }
-[ "$(Q 'SELECT count(*) FROM restaurants')" -ge 6 ] 2>/dev/null \
+# ⚠️ Counts SEEDED kitchens only (auth_user_id IS NULL). Counting every row
+# would let real signups paper over a missing demo kitchen: six people sign
+# up, the count reads 6, and the market you are about to demo is empty.
+[ "$(Q 'SELECT count(*) FROM restaurants WHERE auth_user_id IS NULL')" -ge 6 ] 2>/dev/null \
   && ok "6 kitchens seeded" || bad "market not seeded — run: make reset"
 [ "$(Q 'SELECT count(*) FROM usage_daily')" -gt 100 ] 2>/dev/null \
   && ok "trading history present" || bad "no history — run: make reset"
