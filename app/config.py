@@ -67,6 +67,20 @@ class Settings(BaseSettings):
     # Without it, storing a POS token raises rather than writing plaintext.
     encryption_key: str | None = None
 
+    # Shared secret the WEBSITE uses to say "this request is for the account
+    # with this Supabase user id".
+    #
+    # ⚠️ WHY A SHARED SECRET AND NOT THE SUPABASE TOKEN. The Next.js server has
+    # already verified the session with `supabase.auth.getUser()`, which checks
+    # with Supabase rather than trusting the cookie. Re-verifying the JWT here
+    # would need a JWT library — a new dependency the night before the demo.
+    # So the trust boundary is: only something holding this secret may name a
+    # user id, and it is server-to-server only. It must NEVER reach a browser.
+    #
+    # Unset (the default) disables the whole path — `service_restaurant` refuses
+    # every request. A blank or missing secret must never mean "allow".
+    service_key: str | None = None
+
     # Run the auction-close tick INSIDE the api process.
     #
     # In production these are separate processes (docs/01-ARCHITECTURE.md), and
