@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { money, type Fulfilment, type Trade } from "@/lib/api";
 
 /*
@@ -67,14 +67,25 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
     }
   }, [listingId, seller, buyer, qty]);
 
+  /*
+    Load the selected trade. Deliberately keyed on the LISTING only — refresh
+    also reads seller/buyer/qty, but those are outputs of this fetch, and
+    depending on them would refetch once for every answer.
+
+    The ref dance keeps the effect honest about that: it always calls the
+    LATEST refresh without listing refresh itself as a dependency.
+  */
+  const refreshRef = useRef(refresh);
   useEffect(() => {
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    refreshRef.current = refresh;
+  }, [refresh]);
+  useEffect(() => {
+    void refreshRef.current();
   }, [listingId]);
 
   if (!trades.length) {
     return (
-      <p className="rounded-xl border border-line bg-panel px-5 py-8 text-center text-dim">
+      <p className="surface mt-6 px-6 py-10 text-center text-dim">
         No won auctions yet. Leave the market running for a minute — the brain
         finds something about to spoil, and a winner appears here.
       </p>
@@ -84,17 +95,17 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
   const step = (done: boolean, now: boolean, n: number, label: string) => (
     <div
       key={label}
-      className={`flex items-center gap-2 pr-4 text-sm ${
-        done ? "text-go" : now ? "text-ink" : "text-dim"
+      className={`flex items-center gap-2 text-sm ${
+        done ? "text-go" : now ? "text-ink" : "text-faint"
       }`}
     >
       <span
-        className={`flex h-6 w-6 flex-none items-center justify-center rounded-full border text-[11px] ${
+        className={`flex h-6 w-6 flex-none items-center justify-center rounded-full border text-[11px] font-semibold ${
           done
-            ? "border-go bg-go/20"
+            ? "border-transparent bg-(--c-go-soft) text-go"
             : now
-              ? "border-link bg-link/20"
-              : "border-line"
+              ? "border-transparent bg-accent text-on-accent"
+              : "border-edge"
         }`}
       >
         {done ? "✓" : n}
@@ -114,47 +125,45 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
   const nowIdx = flags.indexOf(false);
 
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-3 border-b border-line px-6 py-3">
-        <label className="text-xs uppercase tracking-widest text-dim">
-          Trade
-        </label>
-        <select
-          value={listingId}
-          onChange={(e) => setListingId(e.target.value)}
-          className="min-w-72 rounded-lg border border-line bg-panel px-3 py-2 text-sm"
-        >
-          {trades.map((t) => (
-            <option key={t.listing_id} value={t.listing_id}>
-              {t.qty}
-              {t.unit} · {money(t.price_minor)} · {t.kind}
-            </option>
-          ))}
-        </select>
-        <button
-          onClick={() => void refresh()}
-          className="rounded-lg border border-line px-3 py-2 text-xs text-dim hover:border-link"
-        >
-          refresh
-        </button>
+    <div className="mt-6">
+      <div className="surface p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <label htmlFor="trade" className="eyebrow">
+            Trade
+          </label>
+          <select
+            id="trade"
+            value={listingId}
+            onChange={(e) => setListingId(e.target.value)}
+            className="field field-sm w-full min-w-0 sm:w-auto sm:min-w-72 sm:flex-none"
+          >
+            {trades.map((t) => (
+              <option key={t.listing_id} value={t.listing_id}>
+                {t.qty}
+                {t.unit} · {money(t.price_minor)} · {t.kind}
+              </option>
+            ))}
+          </select>
+          <button onClick={() => void refresh()} className="btn btn-quiet btn-sm">
+            refresh
+          </button>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-4">
+          {["won", "code issued", "en route", "code checked", "inspected", "paid"].map(
+            (label, i) => step(flags[i], i === nowIdx, i + 1, label),
+          )}
+        </div>
       </div>
 
-      <div className="flex flex-wrap gap-x-2 gap-y-2 border-b border-line px-6 py-3">
-        {["won", "code issued", "en route", "code checked", "inspected", "paid"].map(
-          (label, i) => step(flags[i], i === nowIdx, i + 1, label),
-        )}
-      </div>
-
-      <div className="grid gap-4 px-6 py-5 md:grid-cols-2">
+      <div className="mt-5 grid gap-5 md:grid-cols-2">
         {/* ---------------- BUYER ---------------- */}
-        <section className="rounded-xl border border-line bg-panel">
-          <h2 className="flex items-center justify-between border-b border-line px-4 py-3">
-            <span className="text-xs uppercase tracking-widest text-dim">
-              Buyer
-            </span>
+        <section className="surface overflow-hidden">
+          <h2 className="flex items-center justify-between border-b border-line px-5 py-3.5">
+            <span className="eyebrow">Buyer</span>
             <span className="font-semibold">{buyer || "—"}</span>
           </h2>
-          <div className="space-y-5 p-4">
+          <div className="space-y-6 p-5">
             <div>
               <button
                 onClick={async () => {
@@ -168,7 +177,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                   });
                   void refresh();
                 }}
-                className="rounded-lg bg-link px-4 py-2 font-semibold text-bg hover:opacity-90"
+                className="btn btn-accent"
               >
                 Show my delivery code
               </button>
@@ -177,7 +186,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                 proves the driver is really there.
               </p>
               {code && (
-                <div className="py-3 text-center font-mono text-5xl font-bold tracking-[0.3em] text-warn">
+                <div className="surface-sunk tabular mt-3 rounded-2xl py-4 text-center font-mono text-4xl font-bold tracking-[0.3em] text-warn sm:text-5xl">
                   {code}
                 </div>
               )}
@@ -185,12 +194,12 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
             </div>
 
             <div>
-              <strong>What actually turned up?</strong>
+              <p className="font-semibold">What actually turned up?</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <select
                   value={outcome}
                   onChange={(e) => setOutcome(e.target.value)}
-                  className="rounded-lg border border-line bg-bg px-3 py-2 text-sm"
+                  className="field field-sm w-auto"
                 >
                   <option value="accepted">all of it</option>
                   <option value="partial">only some of it</option>
@@ -199,9 +208,9 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                 <input
                   value={qty}
                   onChange={(e) => setQty(e.target.value)}
-                  className="w-24 rounded-lg border border-line bg-bg px-3 py-2 text-sm"
+                  className="field field-sm tabular w-24"
                 />
-                <span className="text-xs text-dim">{state?.unit}</span>
+                <span className="text-xs text-faint">{state?.unit}</span>
                 <button
                   disabled={!state?.code_accepted || !!state?.outcome}
                   onClick={async () => {
@@ -227,7 +236,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                     );
                     void refresh();
                   }}
-                  className="rounded-lg bg-link px-4 py-2 text-sm font-semibold text-bg disabled:opacity-40"
+                  className="btn btn-accent btn-sm"
                 >
                   Confirm
                 </button>
@@ -255,7 +264,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                         },
                   );
                 }}
-                className="text-xs text-dim underline hover:text-link"
+                className="a-quiet text-xs"
               >
                 prove it: try to verify the code as the buyer
               </button>
@@ -265,14 +274,12 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
         </section>
 
         {/* ---------------- SELLER ---------------- */}
-        <section className="rounded-xl border border-line bg-panel">
-          <h2 className="flex items-center justify-between border-b border-line px-4 py-3">
-            <span className="text-xs uppercase tracking-widest text-dim">
-              Seller
-            </span>
+        <section className="surface overflow-hidden">
+          <h2 className="flex items-center justify-between border-b border-line px-5 py-3.5">
+            <span className="eyebrow">Seller</span>
             <span className="font-semibold">{seller || "—"}</span>
           </h2>
-          <div className="space-y-5 p-4">
+          <div className="space-y-6 p-5">
             <div>
               <button
                 disabled={!!state?.enroute}
@@ -292,7 +299,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                   );
                   void refresh();
                 }}
-                className="rounded-lg bg-link px-4 py-2 font-semibold text-bg disabled:opacity-40"
+                className="btn btn-accent"
               >
                 On my way
               </button>
@@ -303,14 +310,16 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
             </div>
 
             <div>
-              <strong>Type the code the buyer just told you</strong>
-              <div className="mt-2 flex gap-2">
+              <p className="font-semibold">
+                Type the code the buyer just told you
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
                 <input
                   value={typed}
                   onChange={(e) => setTyped(e.target.value.toUpperCase())}
                   maxLength={6}
                   placeholder="ABC123"
-                  className="w-36 rounded-lg border border-line bg-bg px-3 py-2 tracking-[0.2em]"
+                  className="field w-36 font-mono tracking-[0.2em]"
                 />
                 <button
                   disabled={!state?.enroute || !!state?.code_accepted}
@@ -333,7 +342,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                     });
                     void refresh();
                   }}
-                  className="rounded-lg bg-link px-4 py-2 text-sm font-semibold text-bg disabled:opacity-40"
+                  className="btn btn-accent btn-sm"
                 >
                   Check
                 </button>
@@ -372,7 +381,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                   });
                   void refresh();
                 }}
-                className="rounded-lg bg-go px-4 py-2 font-semibold text-bg disabled:opacity-40"
+                className="btn btn-go"
               >
                 Charge the card
               </button>
@@ -402,7 +411,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                         },
                   );
                 }}
-                className="text-xs text-dim underline hover:text-link"
+                className="a-quiet text-xs"
               >
                 prove it: try to read the buyer&apos;s code as the seller
               </button>
@@ -411,22 +420,16 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
           </div>
         </section>
       </div>
-    </>
+    </div>
   );
 }
 
 function Note({ out }: { out: Out }) {
   if (!out) return null;
   const tone = {
-    ok: "border-go/40 text-go",
-    bad: "border-stop/40 text-stop",
-    warn: "border-warn/40 text-warn",
+    ok: "note-ok",
+    bad: "note-bad",
+    warn: "note-warn",
   }[out.tone];
-  return (
-    <p
-      className={`mt-2 whitespace-pre-wrap rounded-lg border bg-bg px-3 py-2 text-sm ${tone}`}
-    >
-      {out.text}
-    </p>
-  );
+  return <p className={`note mt-2 whitespace-pre-wrap ${tone}`}>{out.text}</p>;
 }

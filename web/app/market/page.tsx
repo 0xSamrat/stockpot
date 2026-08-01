@@ -1,7 +1,7 @@
 import { requireKitchen } from "@/lib/session";
 import MarketLive from "./MarketLive";
 
-export const metadata = { title: "Stockpot — the live market" };
+export const metadata = { title: "The live market" };
 export const dynamic = "force-dynamic";
 
 /**
@@ -19,14 +19,15 @@ export default async function MarketPage() {
   await requireKitchen();
 
   return (
-    <>
-      <div className="border-b border-line px-6 py-4">
-        <h1 className="text-2xl font-semibold">The live market</h1>
-        <p className="mt-1 text-sm text-dim">
+    <div className="wrap py-8 sm:py-10">
+      <div className="mx-auto max-w-3xl">
+        <p className="eyebrow">Live</p>
+        <h1 className="h1 mt-1">The market</h1>
+        <p className="mt-2 text-dim">
           Six kitchens, trading with each other. Nobody is touching this.
         </p>
+        <MarketLive />
       </div>
-      <MarketLive />
-    </>
+    </div>
   );
 }

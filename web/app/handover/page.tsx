@@ -2,7 +2,7 @@ import { api, type Trade } from "@/lib/api";
 import { requireKitchen } from "@/lib/session";
 import HandoverClient from "./HandoverClient";
 
-export const metadata = { title: "Stockpot — handover & payment" };
+export const metadata = { title: "Handover & payment" };
 export const dynamic = "force-dynamic";
 
 /**
@@ -33,20 +33,18 @@ export default async function HandoverPage() {
   }
 
   return (
-    <>
-      <div className="border-b border-line px-6 py-4">
-        <h1 className="text-2xl font-semibold">Handover &amp; payment</h1>
-        <p className="mt-1 text-sm text-dim">
-          The card is charged only for what physically turned up.
-        </p>
-      </div>
+    <div className="wrap py-8 sm:py-10">
+      <p className="eyebrow">Beat 4</p>
+      <h1 className="h1 mt-1">Handover &amp; payment</h1>
+      <p className="mt-2 text-dim">
+        The card is charged only for what physically turned up.
+      </p>
+
       {error ? (
-        <p className="m-6 rounded-lg border border-stop/40 bg-stop/10 px-4 py-3 text-sm text-stop">
-          {error}
-        </p>
+        <p className="note note-bad mt-6">{error}</p>
       ) : (
         <HandoverClient trades={trades} />
       )}
-    </>
+    </div>
   );
 }
