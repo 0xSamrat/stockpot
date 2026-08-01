@@ -32,6 +32,11 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# ...except the template. Without it, cloning this repo gives you a web app
+# with no way to know which variables it needs — and STOCKPOT_SERVICE_KEY
+# missing shows up as every signed-in page returning 401, which is a horrible
+# thing to debug from scratch. It holds names and comments, never values.
+!.env.example
 
 # vercel
 .vercel
