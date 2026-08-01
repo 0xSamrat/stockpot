@@ -40,6 +40,13 @@ Read `docs/03-PLAN.md` to find the current task.
 
    **NEVER `git push`.** Local history only. Pushing is mine.
 
+   **I AM THE ONLY CONTRIBUTOR. Never add a `Co-Authored-By` trailer, and
+   never set author or committer to anything but me.** GitHub turns a
+   co-author trailer into a listed contributor on the repository, which is
+   not what I want. Added 1 Aug after all 28 commits had to be rewritten and
+   force-pushed to strip it. Commit messages describe the work, never who or
+   what produced it.
+
    **AUDIT BEFORE EVERY COMMIT.** This repo is public. Before staging, check
    that no real credential is in the diff — tokens, keys, phone numbers,
    `.env`, `ngrok.yml`, `*.local.json`. On 1 Aug the first audit caught a
