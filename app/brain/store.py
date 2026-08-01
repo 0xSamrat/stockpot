@@ -283,29 +283,67 @@ async def usage_rates(
     today: date,
     window_days: int = DEFAULT_USAGE_WINDOW_DAYS,
 ) -> dict[uuid.UUID, Decimal]:
-    """Mean daily usage per item over the trailing window, ending yesterday.
+    """Mean daily usage per item, over the days we have actually been watching.
 
     Days with no sales count as zero — they are real days on which nothing was
     used, and dropping them would overstate demand and make everything look
     short. Mirrors `recipes.average_daily_usage`, but in SQL over stored rows.
+
+    ⚠️ DIVIDED BY THE SPAN WE HAVE, NOT A FLAT `window_days`.
+
+    It used to always divide by 14. A kitchen that connected a real till
+    yesterday has ONE day of sales, and reporting a fourteenth of it inverted
+    the entire brain: days of cover read 14x too long, so nothing was ever
+    short, everything looked like more than they could use, and the agent
+    tried to sell the whole fridge. Measured before the fix — 0.300 where the
+    truth was 4.200.
+
+    The distinction that makes this correct: a quiet day INSIDE the span is a
+    real zero and still counts. A day BEFORE we ever saw this kitchen is not —
+    we were not watching, and nothing was sold to us.
+
+    ⚠️ ESTABLISHED KITCHENS ARE UNAFFECTED. With 90 days of history the span
+    is still the full window, so every seeded kitchen produces byte-identical
+    numbers. Pinned by test_a_long_history_is_averaged_over_the_full_window,
+    because six other places read this figure.
     """
     start = today - timedelta(days=window_days)
     end = today - timedelta(days=1)
+
+    # Today is fetched too, but only USED when it is all there is — see below.
     rows = (
         await session.execute(
-            select(UsageDaily.item_id, UsageDaily.qty_used).where(
+            select(UsageDaily.item_id, UsageDaily.qty_used, UsageDaily.day).where(
                 UsageDaily.restaurant_id == restaurant_id,
                 UsageDaily.day >= start,
-                UsageDaily.day <= end,
+                UsageDaily.day <= today,
             )
         )
     ).all()
 
+    settled = [(i, q, d) for i, q, d in rows if d <= end]
+
+    if settled:
+        # The window ends yesterday on purpose: today is a half-finished day
+        # and counting it drags every average down.
+        usable = settled
+        first_seen = min(d for _, _, d in settled)
+        span = min(window_days, (end - first_seen).days + 1)
+    else:
+        # Nothing before today. Someone has just pasted a real POS key and
+        # rung up sales; reporting zero would tell them their sales never
+        # arrived. One day of data, treated as one day.
+        usable = [(i, q, d) for i, q, d in rows if d == today]
+        span = 1
+
+    if not usable:
+        return {}
+
     totals: dict[uuid.UUID, Decimal] = {}
-    for item_id, qty in rows:
+    for item_id, qty, _day in usable:
         totals[item_id] = totals.get(item_id, Decimal(0)) + qty
     return {
-        item_id: (total / Decimal(window_days)).quantize(Decimal("0.001"))
+        item_id: (total / Decimal(max(span, 1))).quantize(Decimal("0.001"))
         for item_id, total in totals.items()
     }
 

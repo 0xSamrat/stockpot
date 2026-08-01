@@ -346,3 +346,75 @@ async def test_signal_rows_carry_the_numbers_that_justified_them(
     assert row.days_of_life == D("1.00")
     assert row.days_of_cover > D("10")
     assert row.qty > 0
+
+
+# ==========================================================================
+# How many days are we averaging over?
+#
+# ⚠️ THIS IS THE NUMBER THE WHOLE BRAIN RESTS ON. Six places read it, and a
+# wrong daily-usage figure inverts every decision: days of cover, shortage,
+# surplus, and what an agent will pay.
+# ==========================================================================
+
+
+async def _usage(db_session, kitchen, book, days_ago_list, qty="28"):
+    """Store one order per listed day, then roll usage up."""
+    orders = [
+        _order(f"o-{n}", "PANEER_BUTTER_MASALA", qty, TODAY - timedelta(days=n))
+        for n in days_ago_list
+    ]
+    await store.store_orders(db_session, kitchen["restaurant"].id, orders)
+    await store.rebuild_usage(
+        db_session,
+        kitchen["restaurant"].id,
+        book=book,
+        since=datetime(2020, 1, 1, tzinfo=UTC),
+    )
+    return await store.usage_rates(db_session, kitchen["restaurant"].id, today=TODAY)
+
+
+async def test_a_long_history_is_averaged_over_the_full_window(
+    db_session, kitchen, book
+):
+    """THE REGRESSION THAT MATTERS. Every seeded kitchen holds 90 days of
+    orders, so the span is still the full 14-day window and their numbers must
+    not move by a hair."""
+    rates = await _usage(db_session, kitchen, book, range(1, 31))
+    paneer = kitchen["items"]["paneer"].id
+    # 14 days inside the window, 0.15kg of paneer per dish, 28 dishes a day.
+    assert rates[paneer] == D("4.200")
+
+
+async def test_one_day_of_history_is_not_divided_by_fourteen(db_session, kitchen, book):
+    """THE BUG. A kitchen that connected a real till yesterday has one day of
+    sales. Dividing it by 14 reported a fourteenth of the truth — so nothing
+    ever looked short and everything looked like surplus."""
+    rates = await _usage(db_session, kitchen, book, [1])
+    paneer = kitchen["items"]["paneer"].id
+    assert rates[paneer] == D("4.200"), "one day of sales is one day's rate"
+
+
+async def test_a_quiet_day_inside_the_span_still_counts_as_zero(
+    db_session, kitchen, book
+):
+    """The existing behaviour, which must survive the fix. Sales four days ago
+    and yesterday means four days of being watched — the three quiet ones are
+    real days on which nothing was used."""
+    rates = await _usage(db_session, kitchen, book, [4, 1])
+    paneer = kitchen["items"]["paneer"].id
+    # 2 days x 4.2 spread over a 4-day span.
+    assert rates[paneer] == D("2.100")
+
+
+async def test_sales_only_from_today_still_produce_a_rate(db_session, kitchen, book):
+    """The window ends YESTERDAY, because today is a half-finished day. But if
+    today is all there is, reporting zero would tell someone who just pasted a
+    Square key that their sales did not arrive."""
+    rates = await _usage(db_session, kitchen, book, [0])
+    paneer = kitchen["items"]["paneer"].id
+    assert rates.get(paneer) == D("4.200")
+
+
+async def test_a_kitchen_with_no_sales_at_all_has_no_rates(db_session, kitchen, book):
+    rates = await _usage(db_session, kitchen, book, [])
+    assert rates == {}
