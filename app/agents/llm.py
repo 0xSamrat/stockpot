@@ -129,7 +129,10 @@ def build_prompt(ctx: AgentContext) -> str:
                 else "VERDICT ON PRICE: at or above the reference."
             )
     else:
-        spare = ctx.my_stock_qty - ctx.my_committed_qty - ctx.qty
+        # ⚠️ MATCHES `_decide_shortage` EXACTLY: stock minus what is being
+        # sold, NOT minus committed. Subtracting committed as well made the
+        # model refuse sales the rules allow — 1 bid where the rules gave 4.
+        spare = ctx.my_stock_qty - ctx.qty
         lines += [
             "Another kitchen NEEDS this. We would be SELLING it to them.",
             f"They want {ctx.qty}{ctx.unit} of {ctx.item_name}.",
@@ -144,14 +147,27 @@ def build_prompt(ctx: AgentContext) -> str:
         ]
         if usage > 0:
             cover_after = spare / usage
-            safe = cover_after >= ctx.my_reorder_lead_time_days
+            # ⚠️ THIS KITCHEN'S OWN FLOOR, not a general instinct.
+            #
+            # `_decide_shortage` refuses below `lead_time × sell_floor_multiple`,
+            # and that multiple runs 0.8 to 1.3 depending on personality — a
+            # bold kitchen runs thinner than a cautious one. Judging against a
+            # flat lead time instead made the model refuse sales its own rules
+            # would allow.
+            floor = (
+                ctx.my_sell_floor_days
+                if ctx.my_sell_floor_days is not None
+                else ctx.my_reorder_lead_time_days
+            )
+            safe = cover_after >= floor
             lines.append(f"That leaves {_round(cover_after)} days of cover.")
+            lines.append(f"This kitchen will not sell below {_round(floor)} days.")
             lines.append(
-                "VERDICT ON SUPPLY: we would still be covered until a "
-                "replacement arrives."
+                "VERDICT ON SUPPLY: comfortably above our own floor — this "
+                "sale is within policy."
                 if safe
-                else "VERDICT ON SUPPLY: this would leave us SHORT before a "
-                "replacement arrives."
+                else "VERDICT ON SUPPLY: this would take us BELOW our own "
+                "floor before a replacement arrives."
             )
 
     note = ctx.safe_note()

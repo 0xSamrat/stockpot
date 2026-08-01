@@ -174,6 +174,10 @@ async def consider_listing(
         my_reorder_lead_time_days=Decimal(
             my_item.reorder_lead_time_days if my_item else 3
         ),
+        # The same floor `_decide_shortage` uses, so a model sees the policy
+        # the rules would apply rather than inventing its own.
+        my_sell_floor_days=Decimal(my_item.reorder_lead_time_days if my_item else 3)
+        * personality.sell_floor_multiple,
         listing_days_of_life=listing_life,
         proposed_bid_minor=proposed,
         reference_price_minor=reference_total,

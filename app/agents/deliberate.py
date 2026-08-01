@@ -69,6 +69,12 @@ class AgentContext:
     # leave me short BEFORE a replacement turns up?".
     my_reorder_lead_time_days: Decimal = Decimal(3)
 
+    # How thin this kitchen is willing to run before it refuses to sell,
+    # in days of cover. Comes from its personality — a cautious kitchen keeps
+    # more back than a bold one. Without it a model applies its own instinct
+    # instead of this kitchen's policy, and refuses sales the rules allow.
+    my_sell_floor_days: Decimal | None = None
+
     # The listing's position.
     listing_days_of_life: Decimal | None = None
 
