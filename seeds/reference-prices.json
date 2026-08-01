@@ -1,0 +1,38 @@
+{
+  "_comment": [
+    "Reference prices for every ingredient in seeds/recipes.json.",
+    "",
+    "In PAISE per unit. 32000 = Rs320.00/kg. Integer minor units only —",
+    "CLAUDE.md TIER 3: never float for money.",
+    "",
+    "These are plausible Indian wholesale prices, not scraped from anywhere.",
+    "Say that plainly if asked: the market-price feed is a v2 problem, and a",
+    "seeded table is an honest stand-in for a 48-hour build. What matters for",
+    "the demo is that the agents' arithmetic is deterministic and defensible,",
+    "not that the numbers are today's mandi rate.",
+    "",
+    "This table is the ONLY source of prices. Square's catalogue is deliberately",
+    "not read for prices — those accounts are USD, and importing them would put",
+    "dollars into a rupee system (R4 in docs/05-RISKS.md)."
+  ],
+  "currency": "INR",
+  "as_of": "2026-07-31",
+  "source": "seed",
+  "prices_minor": {
+    "paneer": 32000,
+    "butter": 52000,
+    "cream": 28000,
+    "yogurt": 7000,
+    "chicken": 24000,
+    "basmati_rice": 11000,
+    "rice_flour": 6000,
+    "maida": 4500,
+    "urad_dal": 13000,
+    "chana_dal": 9500,
+    "tomato": 4000,
+    "onion": 3500,
+    "potato": 2800,
+    "spinach": 3000,
+    "garlic": 18000
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "_comment": [
+    "P3-01: 10 dishes -> 15 ingredients. Quantities are per ONE dish sold,",
+    "in the ingredient's own unit (kg or l). The POS knows dishes; the brain",
+    "turns dishes into grams of paneer. JSON rather than YAML only because",
+    "pyyaml would be a new dependency (CLAUDE.md rule 6)."
+  ],
+  "units": {
+    "paneer": "kg",
+    "butter": "kg",
+    "tomato": "kg",
+    "onion": "kg",
+    "cream": "l",
+    "urad_dal": "kg",
+    "chana_dal": "kg",
+    "chicken": "kg",
+    "basmati_rice": "kg",
+    "spinach": "kg",
+    "potato": "kg",
+    "rice_flour": "kg",
+    "maida": "kg",
+    "garlic": "kg",
+    "yogurt": "kg"
+  },
+  "shelf_life_days": {
+    "paneer": 5,
+    "butter": 30,
+    "tomato": 7,
+    "onion": 30,
+    "cream": 7,
+    "urad_dal": 180,
+    "chana_dal": 180,
+    "chicken": 2,
+    "basmati_rice": 365,
+    "spinach": 3,
+    "potato": 21,
+    "rice_flour": 120,
+    "maida": 120,
+    "garlic": 30,
+    "yogurt": 7
+  },
+  "dishes": {
+    "PANEER_BUTTER_MASALA": {
+      "name": "Paneer Butter Masala",
+      "ingredients": {
+        "paneer": "0.150",
+        "butter": "0.030",
+        "tomato": "0.120",
+        "onion": "0.060",
+        "cream": "0.040",
+        "garlic": "0.008"
+      }
+    },
+    "PALAK_PANEER": {
+      "name": "Palak Paneer",
+      "ingredients": {
+        "paneer": "0.120",
+        "spinach": "0.200",
+        "onion": "0.050",
+        "cream": "0.020",
+        "garlic": "0.010"
+      }
+    },
+    "DAL_MAKHANI": {
+      "name": "Dal Makhani",
+      "ingredients": {
+        "urad_dal": "0.090",
+        "butter": "0.025",
+        "tomato": "0.080",
+        "cream": "0.030",
+        "onion": "0.040"
+      }
+    },
+    "CHOLE_BHATURE": {
+      "name": "Chole Bhature",
+      "ingredients": {
+        "chana_dal": "0.110",
+        "maida": "0.120",
+        "onion": "0.060",
+        "tomato": "0.070",
+        "yogurt": "0.030"
+      }
+    },
+    "BUTTER_CHICKEN": {
+      "name": "Butter Chicken",
+      "ingredients": {
+        "chicken": "0.220",
+        "butter": "0.035",
+        "tomato": "0.130",
+        "cream": "0.050",
+        "onion": "0.060",
+        "garlic": "0.010"
+      }
+    },
+    "CHICKEN_BIRYANI": {
+      "name": "Chicken Biryani",
+      "ingredients": {
+        "chicken": "0.200",
+        "basmati_rice": "0.180",
+        "onion": "0.080",
+        "yogurt": "0.060",
+        "garlic": "0.012"
+      }
+    },
+    "VEG_BIRYANI": {
+      "name": "Veg Biryani",
+      "ingredients": {
+        "basmati_rice": "0.180",
+        "potato": "0.090",
+        "onion": "0.070",
+        "yogurt": "0.050",
+        "garlic": "0.010"
+      }
+    },
+    "MASALA_DOSA": {
+      "name": "Masala Dosa",
+      "ingredients": {
+        "rice_flour": "0.100",
+        "urad_dal": "0.030",
+        "potato": "0.150",
+        "onion": "0.040"
+      }
+    },
+    "JEERA_RICE": {
+      "name": "Jeera Rice",
+      "ingredients": {
+        "basmati_rice": "0.150",
+        "butter": "0.015"
+      }
+    },
+    "GARLIC_NAAN": {
+      "name": "Garlic Naan",
+      "ingredients": {
+        "maida": "0.080",
+        "butter": "0.010",
+        "garlic": "0.006",
+        "yogurt": "0.020"
+      }
+    }
+  }
+}
