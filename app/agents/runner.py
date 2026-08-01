@@ -1,0 +1,475 @@
+"""One agent's turn: see a listing, decide, bid, write it down.
+
+The split that matters, and it is enforced by the shape of this file:
+
+    perceive     load MY stock, MY usage, MY position on this item   (SQL)
+    price        what is this worth, what should I bid               (Python)
+    deliberate   should I trade at all, and why                      (model)
+    act          place the bid                                       (exchange)
+    record       write an agent_decisions row                        (audit)
+
+The model is handed a price it may explain but cannot change. So a stranger's
+free text in judge mode can flip a decision, never an amount — and the mandate
+cap catches even that.
+
+`agent_decisions` is written for EVERY outcome including abstentions.
+`docs/00-SPEC.md`: the audit trail is a product feature, and "we looked and
+decided not to" is the most interesting thing an agent says on screen.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+import redis.asyncio as aioredis
+import structlog
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agents.deliberate import Act, AgentContext, Decision, Deliberator
+from app.agents.rules import personality_for
+from app.brain import store as brain_store
+from app.brain.pricing import bid_price_minor, default_reference_prices
+from app.bus import Envelope, EventType
+from app.exchange import service as exchange_service
+from app.exchange.bidding import ListingKind
+from app.exchange.state import ListingStatus
+from app.models import AgentDecision, Item, Listing, Restaurant
+
+log = structlog.get_logger("app.agents.runner")
+
+
+@dataclass(frozen=True, slots=True)
+class AgentTurn:
+    restaurant_id: uuid.UUID
+    listing_id: uuid.UUID
+    decision: Decision
+    bid_id: uuid.UUID | None
+    bid_price_minor: int | None
+
+    @property
+    def bid(self) -> bool:
+        return self.bid_id is not None
+
+
+async def consider_listing(
+    session: AsyncSession,
+    redis: aioredis.Redis,
+    deliberator: Deliberator,
+    *,
+    restaurant_id: uuid.UUID,
+    listing_id: uuid.UUID,
+    note: str = "",
+    today: date | None = None,
+) -> AgentTurn | None:
+    """One restaurant looks at one listing. Returns None if it is not even
+    eligible — its own listing, or already closed."""
+    today = today or datetime.now(UTC).date()
+
+    listing = await session.get(Listing, listing_id)
+    if listing is None:
+        return None
+    if listing.restaurant_id == restaurant_id:
+        return None  # never bid on your own listing
+    if ListingStatus(listing.status) is not ListingStatus.OPEN:
+        return None
+
+    restaurant = await session.get(Restaurant, restaurant_id)
+    if restaurant is None:
+        return None
+
+    listed_item = await session.get(Item, listing.item_id)
+    if listed_item is None:
+        return None
+
+    # --- perceive: my own position on this sku -------------------------
+    positions = {
+        p.sku: p for p in await brain_store.current_stock(session, restaurant_id)
+    }
+    rates = await brain_store.usage_rates(session, restaurant_id, today=today)
+    mine = positions.get(listed_item.sku)
+
+    my_item = (
+        await session.execute(
+            select(Item).where(
+                Item.restaurant_id == restaurant_id, Item.sku == listed_item.sku
+            )
+        )
+    ).scalar_one_or_none()
+    my_usage = rates.get(my_item.id, Decimal(0)) if my_item else Decimal(0)
+    on_shelf = mine.qty if mine else Decimal(0)
+
+    # ⚠️ COUNT WHAT WE HAVE ALREADY COMMITTED TO.
+    #
+    # A big lot is split into parcels, each auctioned separately. Every parcel
+    # is judged against the same stock snapshot — so without this, the keenest
+    # kitchen bids on ALL of them, wins ALL of them, and ends up with exactly
+    # the over-supply parcels exist to prevent, while nobody else gets any.
+    #
+    # Treating live bids as stock we already hold makes `days_of_cover` climb
+    # with each parcel, so the agent's own max_days_of_cover rule stops it.
+    # No new rule for agents — it just lets their existing rule see the truth.
+    committed = await _committed_qty(session, restaurant_id, listed_item.sku)
+    my_stock = on_shelf + committed
+    my_cover = (my_stock / my_usage) if my_usage > 0 else None
+
+    # How long the LISTED food has, which is the SELLER's stock — not ours.
+    # Using our own expiry here made every agent value the lot identically and
+    # bid the same number, because `worth` collapsed onto the reserve.
+    seller_positions = {
+        p.sku: p
+        for p in await brain_store.current_stock(session, listing.restaurant_id)
+    }
+    seller_pos = seller_positions.get(listed_item.sku)
+    listing_life = (
+        Decimal((seller_pos.earliest_expiry - today).days)
+        if seller_pos and seller_pos.earliest_expiry
+        else None
+    )
+
+    # --- price: Python decides the number, never the model -------------
+    personality = personality_for(str(restaurant_id))
+    prices = default_reference_prices()
+    proposed = bid_price_minor(
+        kind=listing.kind,
+        sku=listed_item.sku,
+        qty=listing.qty,
+        reserve_minor=listing.reserve_minor,
+        days_of_life=listing_life,
+        eagerness=personality.eagerness,
+        prices=prices,
+    )
+    unit_price = prices.get(listed_item.sku)
+    reference_total = (
+        int(Decimal(unit_price) * listing.qty) if unit_price is not None else None
+    )
+
+    ctx = AgentContext(
+        restaurant_id=str(restaurant_id),
+        restaurant_name=restaurant.name,
+        listing_id=str(listing_id),
+        kind=listing.kind,
+        item_sku=listed_item.sku,
+        item_name=listed_item.name,
+        qty=listing.qty,
+        unit=listing.unit,
+        my_stock_qty=my_stock,
+        my_days_of_cover=my_cover,
+        my_avg_daily_usage=my_usage,
+        my_committed_qty=committed,
+        my_reorder_lead_time_days=Decimal(
+            my_item.reorder_lead_time_days if my_item else 3
+        ),
+        listing_days_of_life=listing_life,
+        proposed_bid_minor=proposed,
+        reference_price_minor=reference_total,
+        currency=listing.currency,
+        note=note,
+    )
+
+    # --- deliberate ----------------------------------------------------
+    decision = await deliberator.decide(ctx)
+
+    # --- act -----------------------------------------------------------
+    bid_id: uuid.UUID | None = None
+    if decision.act is Act.BID and proposed is not None:
+        # ---- P8-03: above the owner's limit, a HUMAN decides -----------
+        #
+        # The agent has already made up its mind. This is not a second
+        # opinion — it is the owner's money, and their threshold says they
+        # want a say. If the phone does not answer in time the approval
+        # expires and the agent abstains, so a silent phone costs one bid,
+        # never the market.
+        gate = await _human_gate(
+            session,
+            restaurant_id=restaurant_id,
+            listing_id=listing_id,
+            amount_minor=proposed,
+            currency=listing.currency,
+        )
+        if gate is not None:
+            decision = Decision(
+                act=Act.ABSTAIN,
+                reasoning=f"{decision.reasoning} ({gate})",
+                confidence=decision.confidence,
+                model=decision.model,
+                tags=(*decision.tags, "awaiting_owner"),
+            )
+            await _record(session, ctx, decision, deliberator, None, proposed)
+            return AgentTurn(
+                restaurant_id=restaurant_id,
+                listing_id=listing_id,
+                decision=decision,
+                bid_id=None,
+                bid_price_minor=None,
+            )
+        try:
+            bid = await exchange_service.place_bid(
+                session,
+                redis,
+                listing_id=listing_id,
+                restaurant_id=restaurant_id,
+                price_minor=proposed,
+                currency=listing.currency,
+                qty=listing.qty,
+            )
+            bid_id = bid.id
+        except exchange_service.BidRejected as exc:
+            # The exchange refused it. Record WHY — a silently dropped bid is
+            # the hardest thing to debug mid-demo.
+            decision = Decision(
+                act=Act.ABSTAIN,
+                reasoning=f"{decision.reasoning} (exchange refused: {exc.reason})",
+                confidence=decision.confidence,
+                model=decision.model,
+                tags=(*decision.tags, "exchange_rejected", str(exc.rejection)),
+            )
+
+    # --- record --------------------------------------------------------
+    await _record(session, ctx, decision, deliberator, bid_id, proposed)
+
+    return AgentTurn(
+        restaurant_id=restaurant_id,
+        listing_id=listing_id,
+        decision=decision,
+        bid_id=bid_id,
+        bid_price_minor=proposed if bid_id else None,
+    )
+
+
+async def _human_gate(
+    session: AsyncSession,
+    *,
+    restaurant_id: uuid.UUID,
+    listing_id: uuid.UUID,
+    amount_minor: int,
+    currency: str,
+) -> str | None:
+    """None means "go ahead". A string means "not yet, and here is why".
+
+    Below the owner's threshold this returns None immediately and costs one
+    cheap query — the overwhelming majority of trades never touch a phone.
+    """
+    from app import approvals
+    from app.notify import contact_for
+
+    if not await approvals.needs_approval(
+        session, restaurant_id=restaurant_id, amount_minor=amount_minor
+    ):
+        return None
+
+    # NO PHONE LINKED -> NO GATE.
+    #
+    # A threshold only means something if there is somebody to ask. With no
+    # contact, blocking would freeze every trade above ₹1,000 behind a person
+    # who does not exist, and the market would simply stop — the exact hung
+    # demo this project cannot afford. Unlinked kitchens stay fully
+    # autonomous, which is how they behaved before Linq existed.
+    if await contact_for(session, restaurant_id) is None:
+        log.info(
+            "agent.no_owner_to_ask",
+            restaurant_id=str(restaurant_id),
+            amount_minor=amount_minor,
+        )
+        return None
+
+    existing = await approvals.decision_for(
+        session, listing_id=listing_id, restaurant_id=restaurant_id
+    )
+    if existing is not None:
+        if existing.status == approvals.APPROVED:
+            return None
+        if existing.status == approvals.REJECTED:
+            return "the owner said no"
+        if existing.status == approvals.EXPIRED:
+            return "asked the owner, no answer in time"
+        return "waiting for the owner to approve"
+
+    what = await approvals.describe(session, listing_id)
+    row = await approvals.ask(
+        session,
+        listing_id=listing_id,
+        restaurant_id=restaurant_id,
+        amount_minor=amount_minor,
+        currency=currency,
+        what=what,
+    )
+    if row.status == approvals.EXPIRED:
+        return "nobody to ask — no phone is linked to this kitchen"
+    return "waiting for the owner to approve"
+
+
+async def _record(
+    session: AsyncSession,
+    ctx: AgentContext,
+    decision: Decision,
+    deliberator: Deliberator,
+    bid_id: uuid.UUID | None,
+    proposed: int | None,
+) -> None:
+    session.add(
+        AgentDecision(
+            restaurant_id=uuid.UUID(ctx.restaurant_id),
+            listing_id=uuid.UUID(ctx.listing_id),
+            node="deliberate",
+            input_jsonb={
+                "kind": ctx.kind,
+                "item_sku": ctx.item_sku,
+                "qty": str(ctx.qty),
+                "my_stock_qty": str(ctx.my_stock_qty),
+                "my_days_of_cover": (
+                    str(ctx.my_days_of_cover) if ctx.my_days_of_cover else None
+                ),
+                "listing_days_of_life": (
+                    str(ctx.listing_days_of_life) if ctx.listing_days_of_life else None
+                ),
+                "proposed_bid_minor": proposed,
+                "reference_price_minor": ctx.reference_price_minor,
+                "note": ctx.safe_note(),
+            },
+            reasoning=decision.reasoning,
+            output_jsonb={
+                "act": str(decision.act),
+                "confidence": decision.confidence,
+                "tags": list(decision.tags),
+                "bid_id": str(bid_id) if bid_id else None,
+                "bid_price_minor": proposed if bid_id else None,
+                "deliberator": deliberator.name,
+                "model": decision.model,
+            },
+        )
+    )
+    await session.flush()
+
+
+async def run_market_round(
+    session: AsyncSession,
+    redis: aioredis.Redis,
+    deliberator: Deliberator,
+    *,
+    listing_id: uuid.UUID,
+    note: str = "",
+    today: date | None = None,
+    restaurant_ids: list[uuid.UUID] | None = None,
+) -> list[AgentTurn]:
+    """Every restaurant except the poster considers one listing.
+
+    `restaurant_ids` narrows the field. Without it this picks up EVERY
+    restaurant in the database, which is right for the demo and wrong for a
+    test — one stray row and the market silently grows.
+    """
+    listing = await session.get(Listing, listing_id)
+    if listing is None:
+        return []
+
+    stmt = select(Restaurant.id).where(Restaurant.id != listing.restaurant_id)
+    if restaurant_ids is not None:
+        stmt = stmt.where(Restaurant.id.in_(restaurant_ids))
+    ids = (await session.execute(stmt)).scalars().all()
+
+    turns: list[AgentTurn] = []
+    for rid in ids:
+        try:
+            turn = await consider_listing(
+                session,
+                redis,
+                deliberator,
+                restaurant_id=rid,
+                listing_id=listing_id,
+                note=note,
+                today=today,
+            )
+        except Exception:
+            # One agent failing must never stop the market. Five working
+            # kitchens beat none.
+            log.exception("agent.turn_failed", restaurant_id=str(rid))
+            continue
+        if turn is not None:
+            turns.append(turn)
+
+    log.info(
+        "agents.round_complete",
+        listing_id=str(listing_id),
+        considered=len(turns),
+        bids=sum(1 for t in turns if t.bid),
+    )
+    return turns
+
+
+def make_listing_handler(
+    session_factory,
+    redis: aioredis.Redis,
+    deliberator: Deliberator,
+    *,
+    restaurant_id: uuid.UUID,
+):
+    """A bus handler for one restaurant's consumer group."""
+
+    async def handler(envelope: Envelope) -> None:
+        if envelope.event_type != EventType.LISTING_PUBLISHED:
+            return
+        listing_id = uuid.UUID(envelope.payload["listing_id"])
+        async with session_factory() as session:
+            await consider_listing(
+                session,
+                redis,
+                deliberator,
+                restaurant_id=restaurant_id,
+                listing_id=listing_id,
+            )
+            await session.commit()
+
+    return handler
+
+
+def group_for(restaurant_id: uuid.UUID) -> str:
+    """One consumer group per restaurant, so every agent sees every listing."""
+    return f"agent:{restaurant_id}"
+
+
+__all__ = [
+    "AgentTurn",
+    "ListingKind",
+    "consider_listing",
+    "group_for",
+    "make_listing_handler",
+    "run_market_round",
+]
+
+
+async def _committed_qty(
+    session: AsyncSession, restaurant_id: uuid.UUID, item_sku: str
+) -> Decimal:
+    """Quantity of this item we are already on the hook for.
+
+    Counts BOTH:
+      - live bids on open auctions      (might win it)
+      - WON bids not yet delivered      (definitely getting it)
+
+    The second case was missed at first, and it mattered: parcels of one lot
+    are auctioned in sequence, so by the time parcel 2 opens, parcel 1 has
+    CLOSED and its bid is `won`, not `live`. Counting only live bids meant the
+    keenest kitchen looked empty-handed each time and won all six parcels —
+    exactly the over-supply parcels exist to prevent.
+    """
+    from sqlalchemy import func
+
+    from app.models import Bid
+
+    total = (
+        await session.execute(
+            select(func.coalesce(func.sum(Bid.qty), 0))
+            .join(Listing, Listing.id == Bid.listing_id)
+            .join(Item, Item.id == Listing.item_id)
+            .where(
+                Bid.restaurant_id == restaurant_id,
+                Bid.status.in_(("live", "won")),
+                Listing.status.in_(("open", "closed")),
+                Item.sku == item_sku,
+            )
+        )
+    ).scalar_one()
+    return Decimal(str(total or 0))
