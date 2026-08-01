@@ -80,6 +80,15 @@ class Settings(BaseSettings):
     # deliverable and a silent missing key on stage is worse.
     demo_mode: bool = True
 
+    # Origins allowed to call this API from a browser. Comma-separated.
+    # Development default covers the Next.js dev server; production must set
+    # this to the real Vercel domain. NEVER "*" — see app/main.py.
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
     # --- Square (P2) ---
     square_access_token: str | None = None
     square_environment: Literal["sandbox", "production"] = "sandbox"

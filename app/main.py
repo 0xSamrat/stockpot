@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -82,6 +83,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Stockpot", version="0.1.0", lifespan=lifespan)
 app.add_middleware(BaseHTTPMiddleware, dispatch=request_id_middleware)
+
+# The Next.js app runs on a DIFFERENT ORIGIN — localhost:3000 in development,
+# a Vercel domain in production — so the browser blocks every call until the
+# API says otherwise.
+#
+# ⚠️ NEVER `allow_origins=["*"]` HERE. This API accepts a kitchen's API key in
+# a header; a wildcard would let any page on the internet call it with a key it
+# had got hold of. The allowed origins are listed explicitly and come from
+# config, so production cannot inherit a development wildcard.
+#
+# `allow_credentials` is on because the SSE stream and Supabase session cookies
+# both need it — and a wildcard origin is not even legal alongside it.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origin_list,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["X-API-Key", "Content-Type", "Authorization"],
+    # So the browser can read our request id when something goes wrong.
+    expose_headers=["X-Request-ID"],
+)
 app.include_router(demo_router)
 app.include_router(exchange_router)
 app.include_router(fulfilment_router)
