@@ -203,8 +203,10 @@ async def open_standing_authorisation(
     duplicate something Prava already holds, would be real risk for no gain.
 
     ⚠️ AND IT IS A HEAD START, NOT A GUARANTEE. Found 31 Jul by charging a
-    real mandate: the mandate lasts 7 days but the AUTHORIZATION inside it
-    goes stale after about two hours. When that happens `state` stops being
+    real mandate: the mandate lasts 7 days, but a charge attempted about two
+    hours after the passkey came back "expired authorization". That is a
+    LOWER BOUND on the decay, not a measured lifetime — it was already dead by
+    then, and Prava publishes no figure. When it lapses `state` stops being
     "available", `find_mandate_for_user` returns None, and the trade path
     opens a fresh authorisation exactly as it does today. Nothing breaks —
     but the screen must say so rather than showing a tick that quietly

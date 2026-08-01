@@ -460,9 +460,9 @@ async def state(
             "step": 8,
             "name": "Where to send the payment request",
             # ⚠️ DONE ON THE EMAIL ALONE, deliberately. A card can also be
-            # authorised up front (`POST /onboarding/mandate`), but that goes
-            # stale in about two hours — ticking a step on something that
-            # reliably lapses would be a tick that stops meaning anything.
+            # authorised up front (`POST /onboarding/mandate`), but that lapses
+            # quickly — ticking a step on something that reliably expires would
+            # be a tick that stops meaning anything.
             # Checking it also costs a Prava call, and this endpoint runs on
             # every page load.
             "kind": "task",
@@ -520,9 +520,11 @@ async def open_card_authorisation(
 ) -> dict:
     """Step 8, the optional half. Authorise a card before any trade exists.
 
-    ⚠️ A HEAD START, NEVER A GUARANTEE. The mandate lasts 7 days but the
-    AUTHORIZATION inside it goes stale in about two hours (docs/05-RISKS.md,
-    found 31 Jul by charging a real one). When it lapses, `find_mandate_for_user`
+    ⚠️ A HEAD START, NEVER A GUARANTEE. The mandate lasts 7 days, but one
+    real charge about two hours after the passkey came back "expired
+    authorization" (docs/05-RISKS.md, 31 Jul). That is a lower bound, not a
+    measured window — Prava publishes no figure and we never tested in
+    between. When it lapses, `find_mandate_for_user`
     stops returning it and the trade path opens a fresh one exactly as it does
     today. Nothing breaks — but every caller must SAY so, because a tick that
     quietly stopped meaning anything is worse than no tick at all.
@@ -566,9 +568,9 @@ async def open_card_authorisation(
         # Said in the response, not only in the UI, so any client that renders
         # this cannot accidentally present it as permanent.
         "expires_note": (
-            "Card approvals go stale after about two hours. If yours has "
-            "lapsed by the time you win a trade, we simply ask again — nothing "
-            "is lost."
+            "Card approvals do not last long — we have seen one already dead "
+            "two hours after approving it, and the real limit may be shorter. "
+            "If yours has lapsed when you win a trade, we simply ask again."
         ),
     }
 
@@ -613,8 +615,8 @@ async def card_authorisation_status(
         "currency": found.currency,
         "detail": (
             f"Approved up to {money(found.approved_amount_minor, found.currency)}. "
-            "This goes stale after about two hours — if it has by the time you "
-            "win a trade, we ask again."
+            "These do not last long — if it has lapsed by the time you win a "
+            "trade, we ask again."
         ),
     }
 
@@ -642,8 +644,8 @@ async def set_payment_email(
     """Step 8. Who to ask for payment when this kitchen wins a trade.
 
     ⚠️ THIS DOES NOT STORE A CARD. Authorising one early IS possible — see
-    `POST /onboarding/mandate` — but it lapses after about two hours, so
-    knowing where to send the request is the part that keeps working.
+    `POST /onboarding/mandate` — but it lapses quickly, so knowing where to
+    send the request is the part that keeps working.
 
     Before this there was ONE `OWNER_EMAIL` setting shared by every kitchen,
     so once real people signed up every payment request would have gone to the

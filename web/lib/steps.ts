@@ -68,8 +68,8 @@ export const TASKS: Task[] = [
  *
  * It now lives on the go-live screen, where it explains itself: you are about
  * to let this spend real money, so here is how the money works. The timing is
- * also simply better — a card approval dies in about two hours, so one taken
- * at go-live is far likelier to still be good when the first trade lands.
+ * also simply better — a card approval does not last long, so one taken at
+ * go-live is far likelier to still be good when the first trade lands.
  *
  * It stays reachable from the hub for editing later, and it NEVER blocks going
  * live: the approval lapses too fast to gate on, and a kitchen that only sells

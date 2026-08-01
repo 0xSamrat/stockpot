@@ -30,11 +30,15 @@ function money(minor: number, currency = "INR") {
 /*
   Authorising a card ahead of a trade.
 
-  ⚠️ THE TWO-HOUR CLOCK IS ON THE SCREEN, NOT BURIED. Found 31 Jul by charging
-  a real mandate: the mandate lasts 7 days but the authorisation inside it goes
-  stale after roughly two hours. Nothing breaks when it lapses — the trade path
-  simply asks again — but a green tick that quietly stopped meaning anything is
-  worse than no tick at all.
+  ⚠️ THE EXPIRY WARNING IS ON THE SCREEN, NOT BURIED. Nothing breaks when an
+  approval lapses — the trade path simply asks again — but a green tick that
+  quietly stopped meaning anything is worse than no tick at all.
+
+  ⚠️ AND IT DOES NOT PROMISE A WINDOW. All we actually know is that ONE real
+  charge, about two hours after the passkey, came back "expired authorization"
+  (31 Jul). That means it was ALREADY dead by then — not that it lives two
+  hours. Prava publishes no figure. Saying "about two hours" on a screen would
+  promise time we have never measured.
 */
 export default function AuthoriseCard({
   initial,
@@ -175,10 +179,11 @@ export default function AuthoriseCard({
       {/* ⚠️ Stated whether or not a card is approved. This is the caveat that
           makes the tick honest. */}
       <p className="mt-4 border-t border-line pt-4 text-sm text-dim">
-        <span className="text-ink">Worth knowing:</span> card approvals go stale
-        after about two hours. If yours has lapsed by the time you win a trade,
-        we simply ask you again — nothing is lost, and nothing is charged in the
-        meantime.
+        <span className="text-ink">Worth knowing:</span> card approvals do not
+        last long. We have seen one already dead two hours after approving it,
+        and the real limit may well be shorter. If yours has lapsed by the time
+        you win a trade, we simply ask you again — nothing is lost, and nothing
+        is charged in the meantime.
       </p>
 
       {status.unknown && (

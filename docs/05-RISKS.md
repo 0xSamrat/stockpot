@@ -119,11 +119,25 @@ Do not architect settlement around it.
   SHORTLY BEFORE the demo — minutes, not hours. Rehearse the timing.
   Recorded in `tests/fixtures/prava/mandate-charge-DECLINED.json`.
 
+  ⚠️ **WHERE "2 HOURS" COMES FROM, AND WHAT IT IS NOT.** Asked 2 Aug: who at
+  Prava said two hours? **Nobody.** It is not in their docs and not in any
+  response we have recorded. It is ONE observation of ours — a charge attempted
+  about two hours after the passkey came back `expired authorization`.
+
+  That is a **lower bound on the decay, not a measured lifetime.** It says the
+  authorisation was already dead by ~2h. It does not say it lives for 2h. We
+  never tested in between, so the real window could be far shorter — note that
+  Prava's own session field is `effective_until_minutes`, default **15**.
+
+  So do not write "you have about two hours" anywhere a user can read it. That
+  promises time nobody has measured. Say it lapses quickly, say what we
+  actually saw, and let the app re-ask.
+
   ⚠️ **CORRECTION, 2 Aug — this does NOT mean a card cannot be authorised in
   advance at all.** That reading was wrong, and it was mine. What expires is
-  the authorisation, in about two hours; creating a standing mandate ahead of
-  any trade works and Prava supports it directly (`merchant_scope="any"`,
-  `max_charges`, `valid_until`).
+  the authorisation; creating a standing mandate ahead of any trade works, and
+  Prava supports it directly (`merchant_scope="any"`, `max_charges`,
+  `valid_until`).
 
   So `POST /onboarding/mandate` lets a kitchen authorise a card during setup.
   It is a HEAD START, not a guarantee: when the authorisation lapses,

@@ -88,7 +88,7 @@ class Restaurant(TimestampMixin, Base):
     #
     # ⚠️ THIS IS NOT A STORED CARD. A card CAN be authorised in advance —
     # `POST /onboarding/mandate` does exactly that — but the authorisation
-    # goes stale after about two hours, so knowing WHO to ask still matters.
+    # lapses quickly, so knowing WHO to ask still matters.
     # Before this column there was ONE `OWNER_EMAIL` setting shared by every
     # kitchen, so every payment request would have gone to the same person
     # once real signups existed.
