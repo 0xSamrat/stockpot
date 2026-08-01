@@ -1,0 +1,280 @@
+"""JUDGE MODE — a stranger types what they ran out of, and watches.
+
+`docs/03-PLAN.md` P10-02: "a stranger on a fresh browser completes it with no
+instructions in under 90 seconds." It is on the never-cut list.
+
+Two deliberate choices:
+
+**Plain English is matched by keyword, not by a model.** "I just ran out of
+paneer" only has to resolve to a SKU we stock. A keyword match is instant,
+free, offline, and cannot be prompt-injected — and the judge is watching the
+AGENTS reason, not a parser. If a model ever does this, it decides WHICH item,
+never a quantity or a price.
+
+**Payment needs no passkey from the judge.** A budget is pre-approved for
+Judge's Café before the demo (one fingerprint, many trades — R8 in
+docs/05-RISKS.md). The stranger never has to authenticate anything, and the
+money still moves for real.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
+
+import structlog
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agents import RuleDeliberator
+from app.agents.runner import run_market_round
+from app.api.events import broadcaster
+from app.brain import store as brain_store
+from app.brain.pricing import default_reference_prices, shortage_walkaway_minor
+from app.bus import make_redis
+from app.db import get_session
+from app.exchange import service as exchange_service
+from app.exchange.bidding import ListingKind
+from app.models import Item, Restaurant
+
+log = structlog.get_logger("app.api.judge")
+
+router = APIRouter(prefix="/judge", tags=["judge"])
+
+JUDGE_RESTAURANT = "Judge's Cafe"
+DEFAULT_QTY = "10"
+AUCTION_SECONDS = 25
+
+# A stranger types this. Cap it before it touches anything.
+MAX_REQUEST_CHARS = 200
+
+
+class ShortageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=2, max_length=MAX_REQUEST_CHARS)
+
+
+def _match_item(text: str, items: list[Item]) -> Item | None:
+    """Find which ingredient a sentence is about.
+
+    Longest name first, so "rice flour" wins over "rice". Word-boundary
+    matching, so "garlic naan" does not match an item called "naan" hiding
+    inside another word.
+    """
+    cleaned = re.sub(r"[^a-z0-9 ]+", " ", text.lower())
+    candidates = sorted(items, key=lambda i: -len(i.sku))
+    for item in candidates:
+        for needle in {item.sku.replace("_", " "), item.name.lower()}:
+            if re.search(rf"\b{re.escape(needle)}\b", cleaned):
+                return item
+    return None
+
+
+def _match_qty(text: str) -> str | None:
+    """Pull a quantity out if one was typed. '20kg of paneer' -> '20'."""
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:kg|kilo|kilos|l|litre|litres)?\b", text)
+    if not m:
+        return None
+    qty = m.group(1)
+    return qty if 0 < float(qty) <= 500 else None
+
+
+@router.get("/items")
+async def available_items(session: AsyncSession = Depends(get_session)) -> dict:
+    """What the judge can ask for. Shown as chips so nobody has to guess."""
+    judge = await _judge_restaurant(session)
+    items = (
+        (await session.execute(select(Item).where(Item.restaurant_id == judge.id)))
+        .scalars()
+        .all()
+    )
+    return {
+        "restaurant": judge.name,
+        "items": sorted({i.name for i in items}),
+    }
+
+
+@router.post("/shortage")
+async def declare_shortage(
+    body: ShortageRequest,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """The whole demo in one call: understand it, post it, let agents bid.
+
+    Returns as soon as the auction is open and the agents have decided, so the
+    browser can show the bids landing. The auction is then closed by the
+    scheduler on its timer, exactly as a real one would be.
+    """
+    judge = await _judge_restaurant(session)
+    items = (
+        (await session.execute(select(Item).where(Item.restaurant_id == judge.id)))
+        .scalars()
+        .all()
+    )
+    if not items:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "the demo market has not been seeded — run `make seed`",
+        )
+
+    item = _match_item(body.text, items)
+    if item is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            {
+                "message": "I could not tell which ingredient you meant.",
+                "try": sorted({i.name for i in items})[:8],
+            },
+        )
+
+    # If no quantity was typed, ask for about a day and a half of the judge's
+    # own usage. A fixed number is wrong for every kitchen: too small and it is
+    # not worth a trade, too big and every seller refuses because supplying it
+    # would leave THEM short.
+    typed = _match_qty(body.text)
+    if typed:
+        qty_dec = Decimal(typed)
+    else:
+        rates = await brain_store.usage_rates(
+            session, judge.id, today=datetime.now(UTC).date()
+        )
+        daily = rates.get(item.id, Decimal(0))
+        qty_dec = (
+            (daily * Decimal("1.5")).quantize(Decimal("0.1"))
+            if daily > 0
+            else Decimal(DEFAULT_QTY)
+        )
+    qty = str(qty_dec)
+
+    prices = default_reference_prices()
+    walkaway = shortage_walkaway_minor(item.sku, qty_dec, prices=prices)
+    if walkaway is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"no reference price for {item.name}",
+        )
+
+    redis = make_redis()
+    try:
+        broadcaster.publish_local(
+            "judge.request",
+            {
+                "text": body.text[:MAX_REQUEST_CHARS],
+                "item": item.name,
+                "qty": qty,
+                "unit": item.unit,
+                "at": datetime.now(UTC).isoformat(),
+            },
+        )
+
+        listing = await exchange_service.create_listing(
+            session,
+            redis,
+            restaurant_id=judge.id,
+            kind=ListingKind.SHORTAGE,
+            item_id=item.id,
+            qty=qty_dec,
+            unit=item.unit,
+            # The buyer's walk-away price. NEVER shown to sellers — publishing
+            # it would let every seller quote one rupee under it.
+            reserve_minor=walkaway,
+            currency=prices.currency,
+            closes_in_seconds=AUCTION_SECONDS,
+        )
+
+        turns = await run_market_round(
+            session, redis, RuleDeliberator(), listing_id=listing.id, note=body.text
+        )
+    finally:
+        await redis.aclose()
+
+    bids = [t for t in turns if t.bid]
+    log.info(
+        "judge.shortage_posted",
+        item=item.sku,
+        qty=qty,
+        considered=len(turns),
+        bids=len(bids),
+    )
+
+    return {
+        "listing_id": str(listing.id),
+        "item": item.name,
+        "qty": qty,
+        "unit": item.unit,
+        "closes_at": listing.closes_at.isoformat(),
+        "considered": len(turns),
+        "bids": len(bids),
+        "decisions": [
+            {
+                "restaurant_id": str(t.restaurant_id),
+                "act": str(t.decision.act),
+                "reasoning": t.decision.reasoning,
+                "price_minor": t.bid_price_minor,
+            }
+            for t in turns
+        ],
+    }
+
+
+@router.get("/listing/{listing_id}")
+async def judge_listing(
+    listing_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Everything the screen needs about one auction, with the names filled in
+    so the browser does not have to make six more calls."""
+    from app.models import Bid, Listing
+
+    listing = await session.get(Listing, listing_id)
+    if listing is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such listing")
+
+    rows = (
+        await session.execute(
+            select(Bid, Restaurant.name)
+            .join(Restaurant, Restaurant.id == Bid.restaurant_id)
+            .where(Bid.listing_id == listing_id)
+            .order_by(Bid.price_minor)
+        )
+    ).all()
+    item = await session.get(Item, listing.item_id)
+
+    return {
+        "listing_id": str(listing.id),
+        "status": listing.status,
+        "item": item.name if item else "?",
+        "qty": str(listing.qty),
+        "unit": listing.unit,
+        "currency": listing.currency,
+        "winner_bid_id": str(listing.winner_bid_id) if listing.winner_bid_id else None,
+        "bids": [
+            {
+                "bid_id": str(b.id),
+                "restaurant": name,
+                "price_minor": b.price_minor,
+                "status": b.status,
+                "won": listing.winner_bid_id == b.id,
+            }
+            for b, name in rows
+        ],
+    }
+
+
+async def _judge_restaurant(session: AsyncSession) -> Restaurant:
+    judge = (
+        await session.execute(
+            select(Restaurant).where(Restaurant.name == JUDGE_RESTAURANT)
+        )
+    ).scalar_one_or_none()
+    if judge is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            f"'{JUDGE_RESTAURANT}' does not exist — run `make seed`",
+        )
+    return judge

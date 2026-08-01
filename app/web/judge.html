@@ -1,0 +1,172 @@
+<!doctype html>
+<!--
+  JUDGE MODE. P10-02: "a stranger on a fresh browser completes it with no
+  instructions in under 90 seconds."
+
+  So: one input, one button, and chips showing what can be asked for. Nobody
+  should have to guess what to type. The moment they submit, the agents' actual
+  reasoning appears — that is the beat that wins.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stockpot — you're a café</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --ink:#e6edf3;
+          --dim:#8b949e; --green:#3fb950; --blue:#58a6ff; --amber:#d29922; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); display:flex;
+         justify-content:center; padding:34px 18px;
+         font:16px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { width:100%; max-width:760px; }
+  h1 { font-size:27px; margin:0 0 6px; }
+  .sub { color:var(--dim); margin:0 0 22px; }
+
+  .ask { display:flex; gap:10px; }
+  input { flex:1; padding:15px 17px; font-size:17px; border-radius:10px;
+          border:1px solid var(--line); background:var(--panel); color:var(--ink); }
+  input:focus { outline:none; border-color:var(--blue); }
+  button { padding:15px 24px; font-size:16px; font-weight:600; border:0;
+           border-radius:10px; background:var(--blue); color:#04121f; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+
+  .chips { margin:12px 0 0; display:flex; gap:7px; flex-wrap:wrap; }
+  .chip { font-size:13px; padding:5px 11px; border-radius:999px;
+          border:1px solid var(--line); color:var(--dim); cursor:pointer; background:none; }
+  .chip:hover { color:var(--ink); border-color:var(--blue); }
+
+  .status { margin:22px 0 10px; color:var(--dim); min-height:22px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:11px;
+          padding:14px 16px; margin-bottom:10px; }
+  .card.win { border-color:#3fb95066; }
+  .top { display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
+  .who { font-weight:600; }
+  .money { font-variant-numeric:tabular-nums; font-weight:700; }
+  .why { color:var(--dim); font-size:14.5px; margin-top:6px; }
+  .pill { font-size:11px; padding:2px 9px; border-radius:999px;
+          border:1px solid var(--line); color:var(--dim); }
+  .pill.bid { color:var(--blue); border-color:#1f6feb66; }
+  .pill.won { color:var(--green); border-color:#3fb95066; }
+  .err { color:var(--amber); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>You're a café in the neighbourhood.</h1>
+  <p class="sub">Tell us what you've run out of. Six kitchens nearby will bid to sell it to you.</p>
+
+  <form class="ask" id="form">
+    <input id="text" autocomplete="off" autofocus
+           placeholder="I just ran out of paneer">
+    <button id="go">Ask the market</button>
+  </form>
+  <div class="chips" id="chips"></div>
+
+  <div class="status" id="status"></div>
+  <div id="out"></div>
+</div>
+
+<script>
+const rupees = m => "₹" + (Number(m || 0) / 100).toLocaleString("en-IN",
+  { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const $ = id => document.getElementById(id);
+
+// Show what can be asked for. A judge should never have to guess.
+fetch("/judge/items").then(r => r.json()).then(d => {
+  $("chips").innerHTML = "";
+  (d.items || []).slice(0, 8).forEach(name => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = name;
+    b.onclick = () => { $("text").value = "I just ran out of " + name.toLowerCase(); };
+    $("chips").appendChild(b);
+  });
+}).catch(() => {});
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text) return;
+
+  $("go").disabled = true;
+  $("out").innerHTML = "";
+  $("status").innerHTML = "Posting to the market…";
+
+  let res, data;
+  try {
+    res = await fetch("/judge/shortage", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    data = await res.json();
+  } catch (err) {
+    $("status").innerHTML = '<span class="err">Could not reach the market.</span>';
+    $("go").disabled = false;
+    return;
+  }
+
+  if (!res.ok) {
+    const d = data.detail || {};
+    const tips = (d.try || []).map(t => `<button class="chip">${t}</button>`).join(" ");
+    $("status").innerHTML =
+      `<span class="err">${d.message || "I did not understand that."}</span>` +
+      (tips ? `<div class="chips">${tips}</div>` : "");
+    $("out").querySelectorAll?.(".chip");
+    $("go").disabled = false;
+    return;
+  }
+
+  $("status").innerHTML =
+    `<b>${data.qty}${data.unit} of ${data.item}</b> — ${data.considered} kitchens looked, ` +
+    `<b>${data.bids}</b> bid. Here's what each one thought:`;
+
+  // Every decision, including the refusals. "We looked and said no" is the
+  // most interesting thing on this screen.
+  const sorted = [...data.decisions].sort(
+    (a, b) => (a.price_minor || 1e15) - (b.price_minor || 1e15));
+  for (const d of sorted) {
+    const el = document.createElement("div");
+    el.className = "card";
+    el.innerHTML = `
+      <div class="top">
+        <span class="who">${d.restaurant_id.slice(0, 8)}</span>
+        <span class="money">${d.price_minor ? rupees(d.price_minor) : ""}
+          <span class="pill ${d.act === "bid" ? "bid" : ""}">${d.act}</span></span>
+      </div>
+      <div class="why">${d.reasoning}</div>`;
+    $("out").appendChild(el);
+  }
+
+  // The auction is on a timer, exactly as a real one is. Poll until it clears.
+  const deadline = new Date(data.closes_at).getTime();
+  const tick = async () => {
+    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    if (left > 0) {
+      $("status").innerHTML =
+        `<b>${data.bids}</b> bids in. Auction closes in <b>${left}s</b>…`;
+      return setTimeout(tick, 1000);
+    }
+    const r = await fetch("/judge/listing/" + data.listing_id).then(x => x.json());
+    const won = (r.bids || []).find(b => b.won);
+    if (won) {
+      $("status").innerHTML =
+        `Winner: <b>${won.restaurant}</b> at <b>${rupees(won.price_minor)}</b> — ` +
+        `lowest price wins, because you're the one buying.`;
+      const card = document.createElement("div");
+      card.className = "card win";
+      card.innerHTML = `<div class="top"><span class="who">${won.restaurant}</span>
+        <span class="money">${rupees(won.price_minor)} <span class="pill won">won</span></span></div>
+        <div class="why">They'll deliver, you'll get a 6-character code, and they only
+        get paid once you confirm what actually arrived.</div>`;
+      $("out").prepend(card);
+    } else {
+      $("status").innerHTML = "Nobody could supply that today.";
+    }
+    $("go").disabled = false;
+  };
+  tick();
+};
+</script>
+</body>
+</html>
