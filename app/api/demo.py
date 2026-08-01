@@ -1,0 +1,51 @@
+"""Demo-only helpers. Off unless DEMO_MODE is set.
+
+⚠️ `/demo/keys` hands out every seeded restaurant's API key. That is exactly as
+bad as it sounds and it exists for one reason: the handover needs TWO parties
+and a demo has ONE browser. Driving both sides from one screen is the only way
+to show a buyer and a seller in a 2:30 video.
+
+What it does NOT do is weaken the roles. The page still calls every endpoint
+with the correct party's key, so a buyer trying to verify their own code still
+gets a 403. The mechanism is real; only the key distribution is a shortcut.
+
+Anywhere that is not a demo: set DEMO_MODE=false and this router 404s.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import structlog
+from fastapi import APIRouter, HTTPException, status
+
+from app.config import get_settings
+
+log = structlog.get_logger("app.api.demo")
+
+router = APIRouter(prefix="/demo", tags=["demo"])
+
+KEYS_FILE = Path(__file__).resolve().parents[2] / "seeds" / "demo-keys.local.json"
+
+
+@router.get("/keys")
+async def demo_keys() -> dict:
+    """Seeded restaurant name -> API key. Written by `make seed`."""
+    if not get_settings().demo_mode:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not found")
+    if not KEYS_FILE.exists():
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "no demo keys yet — run `make seed` (keys are hashed in the "
+            "database and cannot be recovered afterwards)",
+        )
+    try:
+        keys = json.loads(KEYS_FILE.read_text())
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR, f"demo keys unreadable: {exc}"
+        ) from exc
+
+    log.warning("demo.keys_served", count=len(keys))
+    return {"keys": keys, "warning": "DEMO_MODE is on — every API key is public"}
