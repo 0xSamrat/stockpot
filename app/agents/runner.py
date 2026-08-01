@@ -194,6 +194,32 @@ async def consider_listing(
         # want a say. If the phone does not answer in time the approval
         # expires and the agent abstains, so a silent phone costs one bid,
         # never the market.
+        # ---- Onboarding step 4: shadow mode ---------------------------
+        #
+        # The agent has decided. In shadow mode it stops here — the decision
+        # is recorded in full, with its reasoning, and no bid is placed. That
+        # record IS the product: "yesterday your agent would have sold 12kg of
+        # paneer for ₹2,068 instead of binning it."
+        #
+        # Checked BEFORE the approval gate on purpose. A kitchen that is only
+        # watching must never text its owner asking to spend money.
+        if restaurant.shadow_mode:
+            decision = Decision(
+                act=Act.ABSTAIN,
+                reasoning=f"{decision.reasoning} (watching only — would have bid)",
+                confidence=decision.confidence,
+                model=decision.model,
+                tags=(*decision.tags, "shadow_mode", "would_have_bid"),
+            )
+            await _record(session, ctx, decision, deliberator, None, proposed)
+            return AgentTurn(
+                restaurant_id=restaurant_id,
+                listing_id=listing_id,
+                decision=decision,
+                bid_id=None,
+                bid_price_minor=None,
+            )
+
         gate = await _human_gate(
             session,
             restaurant_id=restaurant_id,
