@@ -1,0 +1,44 @@
+{
+  "_comment": [
+    "TEMPLATE. Copy to `square-accounts.local.json` and fill in real values.",
+    "",
+    "`*.local.json` is gitignored — the real file NEVER enters the repo.",
+    "This example exists because `square-accounts.local.json` referred to it",
+    "and it had never actually been created, so a fresh clone had no way to",
+    "know the shape.",
+    "",
+    "Six Square sandbox accounts = the six demo kitchens (P0-01). Create them",
+    "at developer.squareup.com, then take each account's access token AND its",
+    "refresh token.",
+    "",
+    "⚠️ These are OAuth tokens and they EXPIRE. Ours expire 2026-08-29. Keep",
+    "the refresh_token so a lapsed one can be renewed rather than recreated.",
+    "",
+    "⚠️ `name` must match the seeded restaurant name exactly, or",
+    "scripts/square-connect.py cannot pair them. Judge's Café carries an",
+    "accent in Square and none in our seed — the script aliases it.",
+    "",
+    "Once connected, tokens are ALSO stored encrypted in Postgres",
+    "(pos_connections.access_token_enc, Fernet). This file is the source of",
+    "truth for re-seeding; the database copy is what the app actually uses."
+  ],
+  "environment": "sandbox",
+  "api_base": "https://connect.squareupsandbox.com",
+  "expires_at": "REPLACE-ME-2026-01-01T00:00:00Z",
+  "restaurants": [
+    {
+      "name": "Judge's Café",
+      "role": "judge",
+      "country": "US",
+      "access_token": "EAAA-REPLACE-WITH-YOUR-SANDBOX-ACCESS-TOKEN",
+      "refresh_token": "EQAA-REPLACE-WITH-YOUR-REFRESH-TOKEN"
+    },
+    {
+      "name": "Cafe Alpha",
+      "role": "trader",
+      "country": "US",
+      "access_token": "EAAA-REPLACE-WITH-YOUR-SANDBOX-ACCESS-TOKEN",
+      "refresh_token": "EQAA-REPLACE-WITH-YOUR-REFRESH-TOKEN"
+    }
+  ]
+}
