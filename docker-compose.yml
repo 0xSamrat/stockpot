@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: stockpot-postgres
+    environment:
+      POSTGRES_USER: stockpot
+      POSTGRES_PASSWORD: stockpot
+      POSTGRES_DB: stockpot
+    # 5432 is icebreakr, 5433 is layover — stockpot gets 5434
+    ports:
+      - "5434:5432"
+    volumes:
+      - stockpot-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockpot -d stockpot"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    container_name: stockpot-redis
+    # appendonly so the timer wheel (ZSET) and market.events survive a restart.
+    # P11-06 kills workers mid-auction; losing the stream would fail that drill.
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6380:6379"
+    volumes:
+      - stockpot-redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  stockpot-pgdata:
+  stockpot-redisdata:
