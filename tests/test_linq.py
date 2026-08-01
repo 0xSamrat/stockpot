@@ -262,8 +262,15 @@ def test_a_thumbs_up_is_a_yes_and_a_thumbs_down_is_a_no():
 # ==========================================================================
 
 
-async def test_texting_us_binds_the_phone_to_a_kitchen(client, db_session, kitchen):
-    body, headers = post_args(inbound("hello"))
+async def test_texting_us_with_a_code_binds_the_phone_to_that_kitchen(
+    client, db_session, kitchen
+):
+    """The code is what says WHICH kitchen. Without it we would be guessing."""
+    from app.onboarding import linking
+
+    code = await linking.issue(db_session, restaurant_id=kitchen.id)
+    body, headers = post_args(inbound(linking.message_body(code)))
+
     r = await client.post("/webhooks/linq", content=body, headers=headers)
 
     assert r.status_code == 200
@@ -276,9 +283,51 @@ async def test_texting_us_binds_the_phone_to_a_kitchen(client, db_session, kitch
     assert contact.service == "iMessage"
 
 
+async def test_texting_us_with_NO_code_binds_nothing(client, db_session, kitchen):
+    """THE SECURITY FIX, locked in.
+
+    This used to bind the phone to a hardcoded default restaurant. With more
+    than one kitchen that is catastrophic — the second person to text would
+    have received the first kitchen's delivery codes and spending approvals.
+
+    200 rather than an error, because Linq retries any non-2xx for 25 minutes,
+    and the reply tells the human what to do instead.
+    """
+    body, headers = post_args(inbound("hello"))
+    r = await client.post("/webhooks/linq", content=body, headers=headers)
+
+    assert r.status_code == 200
+    assert r.json()["status"] == "not_linked"
+    assert "code" in r.json()["reply"]
+
+    bound = (await db_session.execute(select(OwnerContact))).scalars().all()
+    assert not [c for c in bound if c.handle == "+919876543210"]
+
+
+async def test_a_wrong_code_binds_nothing_rather_than_guessing(
+    client, db_session, kitchen
+):
+    body, headers = post_args(inbound("Stockpot: link my kitchen ZZZZZZ"))
+    r = await client.post("/webhooks/linq", content=body, headers=headers)
+
+    assert r.json()["status"] == "not_linked"
+    assert (
+        not (
+            await db_session.execute(
+                select(OwnerContact).where(OwnerContact.handle == "+919876543210")
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
 async def test_stop_opts_out_and_start_opts_back_in(client, db_session, kitchen):
     """Linq's docs are explicit that they do NOT suppress sends for us."""
-    for text in ("hello", "STOP"):
+    from app.onboarding import linking
+
+    code = await linking.issue(db_session, restaurant_id=kitchen.id)
+    for text in (linking.message_body(code), "STOP"):
         body, headers = post_args(inbound(text))
         await client.post("/webhooks/linq", content=body, headers=headers)
 
