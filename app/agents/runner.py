@@ -38,6 +38,7 @@ from app.exchange import service as exchange_service
 from app.exchange.bidding import ListingKind
 from app.exchange.state import ListingStatus
 from app.models import AgentDecision, Item, Listing, Restaurant
+from app.observability import trace
 
 log = structlog.get_logger("app.agents.runner")
 
@@ -186,7 +187,19 @@ async def consider_listing(
     )
 
     # --- deliberate ----------------------------------------------------
-    decision = await deliberator.decide(ctx)
+    #
+    # Traced, when LangSmith is configured. The context manager is empty and
+    # free when it is not, and a tracing failure yields run_id=None rather
+    # than raising — a trace must never cost a trade.
+    with trace(
+        "deliberate",
+        restaurant=ctx.restaurant_name,
+        listing_id=ctx.listing_id,
+        item=ctx.item_sku,
+        kind=ctx.kind,
+    ) as span:
+        decision = await deliberator.decide(ctx)
+    run_id = span["run_id"]
 
     # --- act -----------------------------------------------------------
     bid_id: uuid.UUID | None = None
@@ -215,7 +228,7 @@ async def consider_listing(
                 model=decision.model,
                 tags=(*decision.tags, "shadow_mode", "would_have_bid"),
             )
-            await _record(session, ctx, decision, deliberator, None, proposed)
+            await _record(session, ctx, decision, deliberator, None, proposed, run_id)
             return AgentTurn(
                 restaurant_id=restaurant_id,
                 listing_id=listing_id,
@@ -239,7 +252,7 @@ async def consider_listing(
                 model=decision.model,
                 tags=(*decision.tags, "awaiting_owner"),
             )
-            await _record(session, ctx, decision, deliberator, None, proposed)
+            await _record(session, ctx, decision, deliberator, None, proposed, run_id)
             return AgentTurn(
                 restaurant_id=restaurant_id,
                 listing_id=listing_id,
@@ -271,7 +284,7 @@ async def consider_listing(
             )
 
     # --- record --------------------------------------------------------
-    await _record(session, ctx, decision, deliberator, bid_id, proposed)
+    await _record(session, ctx, decision, deliberator, bid_id, proposed, run_id)
 
     return AgentTurn(
         restaurant_id=restaurant_id,
@@ -351,6 +364,7 @@ async def _record(
     deliberator: Deliberator,
     bid_id: uuid.UUID | None,
     proposed: int | None,
+    langsmith_run_id: str | None = None,
 ) -> None:
     session.add(
         AgentDecision(
@@ -382,6 +396,9 @@ async def _record(
                 "deliberator": deliberator.name,
                 "model": decision.model,
             },
+            # P5-04. Populated only when LANGSMITH_API_KEY is set; the column
+            # has existed since the first migration and was never written to.
+            langsmith_run_id=langsmith_run_id,
         )
     )
     await session.flush()
