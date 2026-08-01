@@ -237,6 +237,95 @@ async def test_a_new_kitchen_has_not_passed_the_gate(signed_up, client):
     assert step_one["done"] is False
 
 
+# ==========================================================================
+# A tick means YOU DID IT
+# ==========================================================================
+
+
+async def test_nothing_is_ticked_that_the_owner_did_not_do(signed_up, client):
+    """FOUND ON SCREEN. A brand new kitchen showed green ticks against
+    "agent watching" and "set a spending limit ₹1,000" — neither of which the
+    owner had touched. They ticked because a DEFAULT existed, which is the
+    screen telling a small lie about what has happened."""
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    done = [s["name"] for s in state["steps"] if s["kind"] == "task" and s["done"]]
+    assert done == [], f"a new kitchen has done nothing, but these ticked: {done}"
+
+
+async def test_every_step_says_whether_it_is_a_task_or_a_fact(signed_up, client):
+    """ "5 kitchens trading right now" is true, but it is not YOUR to-do. It is
+    stated, never ticked."""
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    for s in state["steps"]:
+        assert s["kind"] in {"task", "fact"}, s
+
+
+async def test_the_detail_line_is_english_not_an_endpoint(signed_up, client):
+    """`POST /stock/count` was on screen as an instruction to the owner."""
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    for s in state["steps"]:
+        detail = s["detail"] or ""
+        assert not detail.startswith(("GET ", "POST ", "PATCH ", "/")), (
+            f"step {s['step']} shows an API endpoint to the owner: {detail!r}"
+        )
+
+
+async def test_trading_for_real_is_done_only_once_you_switch_it_on(
+    signed_up, client, db_session
+):
+    """Step 4 was hardcoded True. It is the graduation, so it must be false
+    until the owner actually turns shadow mode off."""
+    from app.models import Restaurant
+
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    step_four = next(s for s in state["steps"] if s["step"] == 4)
+    assert step_four["done"] is False
+
+    rid = uuid.UUID(signed_up["body"]["restaurant_id"])
+    kitchen = await db_session.get(Restaurant, rid)
+    kitchen.shadow_mode = False
+    await db_session.flush()
+
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    step_four = next(s for s in state["steps"] if s["step"] == 4)
+    assert step_four["done"] is True
+
+
+# ==========================================================================
+# Setting a spending limit — step 6 had no way to be set at all
+# ==========================================================================
+
+
+async def test_the_spending_limit_can_be_set(signed_up, client, db_session):
+    res = await client.post(
+        "/onboarding/spending-limit",
+        json={"amount_minor": 250_000},
+        headers=signed_up["headers"],
+    )
+    assert res.status_code == 200, res.text
+
+    from app.models import Restaurant
+
+    rid = uuid.UUID(signed_up["body"]["restaurant_id"])
+    await db_session.refresh(await db_session.get(Restaurant, rid))
+    kitchen = await db_session.get(Restaurant, rid)
+    assert kitchen.auto_threshold_minor == 250_000
+
+
+async def test_a_negative_spending_limit_is_refused(signed_up, client):
+    res = await client.post(
+        "/onboarding/spending-limit",
+        json={"amount_minor": -1},
+        headers=signed_up["headers"],
+    )
+    assert res.status_code == 422
+
+
+async def test_the_spending_limit_needs_a_signed_in_kitchen(client):
+    res = await client.post("/onboarding/spending-limit", json={"amount_minor": 100})
+    assert res.status_code == 401
+
+
 async def test_sample_data_passes_the_gate(signed_up, client):
     res = await client.post(
         "/onboarding/pos", json={"provider": "sample"}, headers=signed_up["headers"]
