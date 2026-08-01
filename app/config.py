@@ -93,29 +93,36 @@ class Settings(BaseSettings):
     # deliverable and a silent missing key on stage is worse.
     demo_mode: bool = True
 
-    # ---- polling rates, and why they are a money question -----------------
+    # ---- polling rates: a money question, so the DEFAULTS are the cheap ones
     #
-    # These three loops are the ONLY things that talk to Redis when the market
-    # is idle, and together they decide whether a hosted Redis free tier lasts
-    # a week or a year. At the defaults below:
+    # Three loops touch Redis when the market is idle. Hosted Redis bills per
+    # command, so the defaults here are the ones that survive a free tier, and
+    # `.env.dev` speeds them up for a demo. Cheap by default, fast on purpose —
+    # rather than fast by default and expensive by forgetting.
     #
-    #   scheduler  1/s   -> 2,592,000 commands a month
-    #   SSE read   1/5s  ->   518,400
-    #   brain      1/10s ->   777,600
-    #                        ---------
-    #                        3,888,000  vs Upstash free tier of 500,000
+    # The scheduler no longer polls at all: it asks the timer wheel when the
+    # next auction is due and sleeps until then. `scheduler_tick_seconds` is
+    # the FLOOR (never busier than this) and `scheduler_idle_ceiling_seconds`
+    # the ceiling (never quieter, so a timer written by the API process is
+    # still noticed).
     #
-    # That is 7.8x over — about FOUR DAYS of continuous running. A 2-hour demo
-    # costs roughly 11,000 commands, so the defaults are right for a demo and
-    # wrong for anything left switched on.
+    # ⚠️ THE CEILING IS SAFE UP TO THE AUCTION LENGTH. On waking, the loop
+    # re-reads the next deadline and sleeps exactly to it, so a 30s ceiling
+    # against a 30s auction still closes on time — the ceiling only bounds how
+    # quickly a BRAND NEW timer is spotted, and it is spotted at worst one
+    # ceiling later, which is still on or before its own deadline.
     #
-    # For an always-on deployment inside a free tier, set:
-    #   SCHEDULER_TICK_SECONDS=10  BRAIN_TICK_SECONDS=60  SSE_BLOCK_MS=30000
-    # which lands near 475,000 a month. The cost is latency: an auction can
-    # close up to SCHEDULER_TICK_SECONDS late.
+    #                     default        demo (.env.dev)
+    #   scheduler floor   1s             1s
+    #   idle ceiling      30s            5s
+    #   brain             60s            10s
+    #   SSE block         30000ms        5000ms
+    #   -> per month      ~394,000       ~3,900,000
+    #   Upstash free       500,000
     scheduler_tick_seconds: float = 1.0
-    brain_tick_seconds: float = 10.0
-    sse_block_ms: int = 5_000
+    scheduler_idle_ceiling_seconds: float = 30.0
+    brain_tick_seconds: float = 60.0
+    sse_block_ms: int = 30_000
 
     # Origins allowed to call this API from a browser. Comma-separated.
     # Development default covers the Next.js dev server; production must set

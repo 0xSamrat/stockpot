@@ -26,7 +26,7 @@ import structlog
 from app.bus import make_redis
 from app.config import get_settings
 from app.db import get_engine, session_scope
-from app.exchange import service
+from app.exchange import service, timers
 from app.logging import configure_logging
 
 log = structlog.get_logger("app.workers.scheduler")
@@ -42,8 +42,19 @@ def tick_seconds() -> float:
     return get_settings().scheduler_tick_seconds
 
 
-async def tick() -> list[str]:
-    """One pass. Returns the listing ids resolved."""
+def idle_ceiling_seconds() -> float:
+    """Longest we ever sleep, even with an empty wheel. A timer written by
+    ANOTHER process does not wake this loop, so the ceiling bounds how quickly
+    that is noticed — and because we re-read the deadline on waking, it does
+    not make auctions close late."""
+    from app.config import get_settings
+
+    return get_settings().scheduler_idle_ceiling_seconds
+
+
+async def tick() -> tuple[list[str], float | None]:
+    """One pass. Returns the listing ids resolved, and how long until the next
+    timer is due (None if the wheel is empty)."""
     redis = make_redis()
     try:
         async with session_scope() as session:
@@ -56,26 +67,52 @@ async def tick() -> list[str]:
             if expired:
                 log.info("scheduler.approvals_expired", count=len(expired))
 
-            return await service.close_due_listings(session, redis)
+            closed = await service.close_due_listings(session, redis)
+            # Ask WHEN to wake up, rather than waking up to find out.
+            next_in = await timers.seconds_until_next(redis, timers.AUCTION_CLOSE)
+            return closed, next_in
     finally:
         await redis.aclose()
 
 
 async def run(stop: asyncio.Event) -> None:
-    every = tick_seconds()
-    log.info("scheduler.started", tick_seconds=every)
+    """Sleep until the next auction is due, not on a fixed drumbeat.
+
+    ⚠️ THIS IS WHY A METERED REDIS SURVIVES.
+
+    A fixed 1-second tick costs ~2.6 million commands a month and spends
+    almost every one of them learning that nothing is due. Sleeping until the
+    next deadline costs one extra command per wake and skips the quiet — which
+    in a market trading a few times an hour is nearly all of it.
+
+    Latency gets BETTER, not worse. A fixed slow tick closes an auction up to
+    a whole tick late; waking on the deadline closes it on time.
+
+    `scheduler_tick_seconds` is now the FLOOR, not the period: never busier
+    than that, and never quieter than `IDLE_CEILING_SECONDS` — the ceiling
+    exists so a timer written by another process is still noticed.
+    """
+    floor = tick_seconds()
+    ceiling = idle_ceiling_seconds()
+    log.info("scheduler.started", min_tick=floor, idle_ceiling=ceiling)
     while not stop.is_set():
+        wait = floor
         try:
-            closed = await tick()
+            closed, next_in = await tick()
             if closed:
                 log.info("scheduler.tick", closed=len(closed), listing_ids=closed)
+
+            # Nothing scheduled -> doze. Otherwise sleep to the deadline,
+            # clamped so we are never busier than the floor nor quieter than
+            # the ceiling.
+            wait = ceiling if next_in is None else min(max(next_in, floor), ceiling)
         except Exception:
             # Never let one bad tick kill the loop. A dead scheduler means
             # auctions that never close, which on stage looks like a hung app.
             log.exception("scheduler.tick_failed")
 
         with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), timeout=every)
+            await asyncio.wait_for(stop.wait(), timeout=wait)
     log.info("scheduler.stopped")
 
 

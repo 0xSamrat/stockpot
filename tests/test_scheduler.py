@@ -366,3 +366,56 @@ async def test_bidding_on_your_own_listing_is_refused_at_the_service_layer(
             qty=seeded["qty"],
         )
     assert exc.value.rejection is Rejection.OWN_LISTING
+
+
+# ==========================================================================
+# Cost. An idle scheduler that polls every second is a bill, not a feature.
+# ==========================================================================
+
+
+async def test_an_empty_wheel_reports_nothing_due(redis):
+    """With nothing scheduled the loop must be free to doze. Polling an empty
+    wheel once a second costs ~2.6M Redis commands a month and learns nothing
+    2.6M times."""
+    from app.exchange import timers
+
+    await redis.delete(timers.AUCTION_CLOSE)
+    assert await timers.seconds_until_next(redis, timers.AUCTION_CLOSE) is None
+
+
+async def test_it_reports_how_long_until_the_next_auction(redis):
+    """Sleeping until the deadline beats waking up to look for it — cheaper
+    AND more punctual than any fixed tick."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.exchange import timers
+
+    await redis.delete(timers.AUCTION_CLOSE)
+    now = datetime.now(UTC)
+    await timers.schedule(
+        redis, timers.AUCTION_CLOSE, "far", now + timedelta(seconds=90)
+    )
+    await timers.schedule(
+        redis, timers.AUCTION_CLOSE, "soon", now + timedelta(seconds=20)
+    )
+
+    due_in = await timers.seconds_until_next(redis, timers.AUCTION_CLOSE, now=now)
+
+    assert due_in is not None
+    # The SOONEST, not the first written.
+    assert 19 <= due_in <= 21
+
+
+async def test_an_overdue_timer_reports_negative_so_we_tick_now(redis):
+    from datetime import UTC, datetime, timedelta
+
+    from app.exchange import timers
+
+    await redis.delete(timers.AUCTION_CLOSE)
+    now = datetime.now(UTC)
+    await timers.schedule(
+        redis, timers.AUCTION_CLOSE, "late", now - timedelta(seconds=5)
+    )
+
+    due_in = await timers.seconds_until_next(redis, timers.AUCTION_CLOSE, now=now)
+    assert due_in is not None and due_in < 0

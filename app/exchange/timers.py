@@ -85,3 +85,28 @@ async def peek(redis: aioredis.Redis, key: str) -> list[tuple[str, float]]:
     a demo that has gone quiet."""
     rows = await redis.zrange(key, 0, -1, withscores=True)
     return [(m if isinstance(m, str) else m.decode(), s) for m, s in rows]
+
+
+async def seconds_until_next(
+    redis: aioredis.Redis, key: str, *, now: datetime | None = None
+) -> float | None:
+    """How long until the next timer is due, or None if the wheel is empty.
+
+    ⚠️ THIS IS WHAT KEEPS A METERED REDIS AFFORDABLE.
+
+    Polling once a second costs ~2.6 million commands a month and spends
+    almost all of them discovering that nothing is due. Asking when to wake up
+    instead costs ONE extra command per wake and lets the scheduler sleep
+    through the quiet — which, in a market that trades a few times an hour, is
+    nearly all of the time.
+
+    Latency does not suffer; it improves. A fixed slow tick closes an auction
+    up to a whole tick late. Sleeping until the deadline closes it ON it.
+
+    Negative means overdue — the caller should tick immediately.
+    """
+    rows = await redis.zrange(key, 0, 0, withscores=True)
+    if not rows:
+        return None
+    _member, score = rows[0]
+    return score - _ts(now or datetime.now(UTC))

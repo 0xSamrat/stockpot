@@ -145,42 +145,38 @@ With two workers, half the browsers miss half the market and a replayed 👍
 could be handled twice. Scaling out means moving both into Redis first. This
 is correctness, not laziness.
 
-## ⚠️ Free tiers, and how fast this burns them
+## Free tiers, and the scheduler that used to eat them
 
-Three loops poll even when nothing is happening. At the default rates:
+The scheduler does **not** poll. It asks the timer wheel when the next auction
+is due and sleeps until then, so an idle market costs almost nothing.
 
-| Loop | Rate | Redis commands/month |
-|---|---|---|
-| scheduler timer wheel | 1/s | 2,592,000 |
-| SSE stream reader (idle) | 1/5s | 518,400 |
-| brain tick | 1/10s | 777,600 |
-| **total** | | **3,888,000** |
+It used to tick once a second, which cost **3.9 million Redis commands a
+month** against an Upstash free tier of 500,000 — and spent nearly all of them
+learning that nothing was due. That is **3.9 days** before the tier ran dry.
 
-Upstash free is **500,000/month** — so the defaults are **7.8x over**, about
-**four days** of continuous running.
+| | idle ceiling | brain | SSE block | per month |
+|---|---|---|---|---|
+| old, fixed polling | — | 10s | 5s | 3,888,000 |
+| **defaults now** | 30s | 60s | 30s | **400,800** |
+| demo (`.env.dev`) | 5s | 10s | 5s | ~3,900,000 |
 
-A demo is not the problem: two hours costs roughly 11,000 commands. Leaving
-the app switched on is.
+**The cheap values are the DEFAULTS.** A deploy that sets nothing lands at 80%
+of the free tier and survives indefinitely. `.env.dev` overrides them upward
+so a 30-second auction feels live during a demo — fast on purpose, rather than
+fast by forgetting.
 
-**For always-on inside the free tier**, set these on Fly:
+⚠️ **Auctions still close on time.** On waking, the loop re-reads the next
+deadline and sleeps exactly to it. The ceiling only bounds how quickly a
+BRAND NEW timer is noticed, and one ceiling later is still on or before that
+auction's own deadline.
 
-```bash
-fly secrets set SCHEDULER_TICK_SECONDS=10 BRAIN_TICK_SECONDS=60 SSE_BLOCK_MS=30000
-```
+**Supabase free** is not command-metered, but the project **pauses after 7
+days of inactivity** — wake it before demo day. The scheduler also queries
+Postgres on each wake, so the same change cuts database load.
 
-That lands near 475,000/month. The only cost is latency — an auction can close
-up to `SCHEDULER_TICK_SECONDS` late. Put the scheduler back to 1 before a live
-demo.
-
-**Supabase free** is not command-metered, but note two things: the project
-**pauses after 7 days of inactivity** (wake it before demo day), and the
-scheduler queries Postgres on every tick too, so the same setting reduces
-database load.
-
-**Fly is not free.** The old free allowance is gone. `shared-cpu-1x` with
-512MB running 24/7 is a few dollars a month, and `min_machines_running = 1`
-means it never sleeps — which it must not, because the scheduler lives in that
-process.
+**Fly is not free.** The old allowance is gone. `shared-cpu-1x` 512MB running
+24/7 is a few dollars a month, and `min_machines_running = 1` means it never
+sleeps — which it must not, because the scheduler lives in that process.
 
 ## Costs
 
