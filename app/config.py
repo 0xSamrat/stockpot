@@ -1,0 +1,162 @@
+"""Application settings.
+
+Two rules here:
+
+1. Only DATABASE_URL and REDIS_URL are required. Every integration is
+   optional, because on a 48-hour build you must be able to boot and work on
+   the exchange while a vendor key is still pending. Missing keys disable a
+   feature; they never crash the app.
+2. The app says out loud which integrations are on. A silently disabled
+   integration is how you get to hour 30 believing something works.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Integration name -> the settings fields that must all be non-empty for it to
+# count as enabled. Keep this in sync with .env.example.
+INTEGRATION_REQUIREMENTS: dict[str, tuple[str, ...]] = {
+    "square": ("square_access_token",),
+    "prava": ("prava_secret_key", "prava_base_url"),
+    "linq": ("linq_api_key",),
+    "senso": ("senso_api_key",),
+    "openai": ("openai_api_key",),
+    "langsmith": ("langsmith_api_key",),
+}
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # --- Required ---
+    database_url: str
+    redis_url: str
+
+    # --- Core ---
+    env: Literal["dev", "test", "prod"] = "dev"
+    log_level: str = "info"
+    currency: str = Field(default="INR", min_length=3, max_length=3)
+
+    # Fernet key(s) for encrypting POS access tokens at rest. Comma-separated:
+    # the FIRST encrypts, all are tried on decrypt, which is what makes
+    # rotation possible. Generate one with:
+    #   uv run python -m app.security.crypto
+    # Without it, storing a POS token raises rather than writing plaintext.
+    encryption_key: str | None = None
+
+    # Run the auction-close tick INSIDE the api process.
+    #
+    # In production these are separate processes (docs/01-ARCHITECTURE.md), and
+    # they still can be. But a demo where `make dev` alone leaves every auction
+    # hanging open — bids placed, no winner ever declared — is a silent killer.
+    # It happened: three bids landed and the page said "nobody could supply
+    # that", because nothing was closing auctions.
+    run_scheduler_in_api: bool = True
+
+    # Run the resource brain inside the api process too: notice spoiling food,
+    # list it, let agents bid. Same reasoning as above — on 31 Jul a demo run
+    # found that NOTHING published signals into listings in the running app,
+    # so a surplus auction could never appear on its own. No error, just a
+    # market that never did anything.
+    run_brain_in_api: bool = True
+
+    # Used when opening a Prava authorisation on the owner's behalf.
+    owner_email: str | None = None
+
+    # Demo mode lets ONE browser act as both parties of a trade, by serving the
+    # seeded API keys to the handover page. That is a real hole — anyone who
+    # can reach the app gets every key — so it is announced loudly at boot and
+    # must be off anywhere real. It defaults on because the demo IS the
+    # deliverable and a silent missing key on stage is worse.
+    demo_mode: bool = True
+
+    # --- Square (P2) ---
+    square_access_token: str | None = None
+    square_environment: Literal["sandbox", "production"] = "sandbox"
+    square_webhook_signature_key: str | None = None
+
+    # Square signs `notification_url + body`, so the URL must match EXACTLY
+    # what is registered in their dashboard. Behind a tunnel (ngrok) the URL
+    # the app sees is not the one Square signed — set this to the public one.
+    square_webhook_url: str | None = None
+
+    # --- Prava (P6) ---
+    # Server-side calls use the SECRET key. The publishable key is browser-only.
+    # Using the publishable key server-side returns AUTH_1001 "Invalid API key",
+    # which reads like a bad key rather than the wrong key — verified 30 Jul.
+    prava_secret_key: str | None = None
+    prava_publishable_key: str | None = None
+    # Sandbox is `https://sandbox.api.prava.space`. NOT `api.prava.space` —
+    # that host 401s a sk_test_ key. Their skills repo says otherwise and is
+    # wrong; see the banner in docs/05-RISKS.md.
+    prava_base_url: str | None = None
+    prava_merchant_id: str | None = None
+
+    # --- Linq (P8) ---
+    linq_api_key: str | None = None
+    # Returned ONCE when the webhook subscription is created and never
+    # retrievable again. Written to .env by scripts/linq-register-webhook.py.
+    linq_webhook_secret: str | None = None
+    # The public HTTPS URL Linq posts to. Part of the signature, so it must be
+    # byte-identical to what was registered.
+    linq_webhook_url: str | None = None
+    # Our own line. Shown in onboarding copy so a judge knows who to text.
+    linq_phone_number: str | None = None
+    # How long an owner has to answer before the agent gives up and the market
+    # moves on without them. A silent phone must never freeze the exchange.
+    approval_timeout_seconds: int = 120
+
+    # --- Senso (P9) ---
+    senso_api_key: str | None = None
+
+    # --- OpenAI (P5) ---
+    openai_api_key: str | None = None
+    openai_model: str = "gpt-4o-mini"
+
+    # --- LangSmith (P5-04) ---
+    langsmith_api_key: str | None = None
+    langsmith_project: str = "stockpot"
+
+    @field_validator("currency")
+    @classmethod
+    def _currency_upper(cls, v: str) -> str:
+        if not v.isalpha():
+            raise ValueError("CURRENCY must be a 3-letter ISO 4217 code, e.g. INR")
+        return v.upper()
+
+    @field_validator("log_level")
+    @classmethod
+    def _log_level_lower(cls, v: str) -> str:
+        allowed = {"debug", "info", "warning", "error", "critical"}
+        low = v.lower()
+        if low not in allowed:
+            raise ValueError(f"LOG_LEVEL must be one of {sorted(allowed)}")
+        return low
+
+    def integrations(self) -> dict[str, bool]:
+        """Map every integration to whether it has the config it needs."""
+        return {
+            name: all(bool(getattr(self, field)) for field in fields)
+            for name, fields in INTEGRATION_REQUIREMENTS.items()
+        }
+
+    def enabled_integrations(self) -> list[str]:
+        return sorted(n for n, on in self.integrations().items() if on)
+
+    def disabled_integrations(self) -> list[str]:
+        return sorted(n for n, on in self.integrations().items() if not on)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]  # values come from env/.env
