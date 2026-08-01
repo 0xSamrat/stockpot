@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { currentUser } from "@/lib/supabase/server";
 import "./globals.css";
 
 /*
@@ -24,9 +25,11 @@ const NAV = [
   { href: "/onboarding/waste", label: "Your waste" },
 ];
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // Never throws — a Supabase outage must not blank the whole site.
+  const user = await currentUser().catch(() => null);
   return (
     <html lang="en" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
@@ -47,6 +50,21 @@ export default function RootLayout({
                 {n.label}
               </Link>
             ))}
+            {user ? (
+              <form action="/auth/signout" method="post">
+                <button
+                  type="submit"
+                  className="text-dim transition-colors hover:text-link"
+                  title={user.email ?? undefined}
+                >
+                  Sign out
+                </button>
+              </form>
+            ) : (
+              <Link href="/login" className="text-link">
+                Sign in
+              </Link>
+            )}
           </nav>
         </header>
         <main className="flex-1">{children}</main>
