@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { api, money, type Waste } from "@/lib/api";
+import { api, money, type OnboardingState, type Waste } from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
 import NextStep from "../NextStep";
 
@@ -41,21 +41,50 @@ export default async function WastePage({
     return (
       <Problem
         message={err instanceof Error ? err.message : "Something went wrong."}
+        state={state}
       />
     );
   }
 
+  // ⚠️ THE EMPTY STATE IS THE ONE THAT MOST NEEDS A WAY FORWARD.
+  //
+  // It used to say "no sales yet" and stop — no explanation of why, no way to
+  // fix it, and no route onward. Connecting a Square account that has no
+  // sales in it left you staring at this with nothing to click.
   if (!waste.ready) {
     return (
-      <div className="mx-auto max-w-2xl px-6 py-16">
-        <h1 className="text-3xl font-bold">Nothing to show yet</h1>
-        <p className="mt-3 text-dim">{waste.message}</p>
-        <Link
-          href="/market"
-          className="mt-6 inline-block rounded-lg border border-line px-4 py-2 text-sm hover:border-link"
-        >
-          Watch the market meanwhile
+      <div className="mx-auto max-w-2xl px-6 py-12">
+        <Link href="/onboarding" className="text-sm text-link underline">
+          ← Back to setup
         </Link>
+        <h1 className="mt-4 text-3xl font-bold">Nothing to show yet</h1>
+        <p className="mt-3 text-dim">{waste.message}</p>
+
+        <div className="mt-6 rounded-lg border border-line bg-panel p-5">
+          <p className="font-medium">Why this is empty</p>
+          <p className="mt-2 text-sm text-dim">
+            This number is built from sales you have actually made. Your till is
+            connected, but nothing has come through it yet — and Square will not
+            let anyone add past sales, so an account created today starts empty.
+          </p>
+          <p className="mt-3 text-sm text-dim">
+            Two ways forward. Ring up some sales in Square and they will appear
+            here, or start with sample sales to see how the whole thing works.
+          </p>
+          <Link
+            href="/onboarding/pos"
+            className="mt-4 inline-block rounded bg-link px-4 py-2 text-sm font-medium text-bg"
+          >
+            Start with sample sales
+          </Link>
+        </div>
+
+        <p className="mt-6 text-sm text-dim">
+          You do not have to wait for this. It fills in on its own, and the rest
+          of the setup works without it.
+        </p>
+
+        <NextStep after={2} state={state} />
       </div>
     );
   }
@@ -187,16 +216,27 @@ export default async function WastePage({
   );
 }
 
-function Problem({ message }: { message: string }) {
+function Problem({
+  message,
+  state,
+}: {
+  message: string;
+  state: OnboardingState;
+}) {
   return (
-    <div className="mx-auto max-w-2xl px-6 py-16">
-      <h1 className="text-2xl font-bold text-stop">That did not work</h1>
+    <div className="mx-auto max-w-2xl px-6 py-12">
+      <Link href="/onboarding" className="text-sm text-link underline">
+        ← Back to setup
+      </Link>
+      <h1 className="mt-4 text-2xl font-bold text-stop">That did not work</h1>
       <p className="mt-3 text-dim">{message}</p>
       <p className="mt-4 text-sm text-dim">
         The web app and the API are deployed separately. If the API is down,
         this page has nothing to show — which is why it says so rather than
         rendering an empty screen.
       </p>
+      {/* Even the failure branch goes somewhere. */}
+      <NextStep after={2} state={state} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 
-import type { OnboardingStep } from "@/lib/api";
-import { requireKitchen } from "@/lib/session";
+import { api, money, type OnboardingStep, type Waste } from "@/lib/api";
+import { requireKitchen, serviceHeaders } from "@/lib/session";
 import { nextTask, progress, TASKS } from "@/lib/steps";
 
 export const metadata = { title: "Stockpot — set up your kitchen" };
@@ -15,21 +15,34 @@ export const dynamic = "force-dynamic";
   gate is passed; if this page did the same it would redirect to itself and
   the browser would give up. A locked door with the key inside.
 
-  ⚠️ EXACTLY ONE THING IS HIGHLIGHTED. The first version listed all eight
-  steps as identical rows, only one of which had a button, so the screen told
-  you what to do and gave you no way to do it. Now the next task is open with
-  its button, the rest are quiet, and the things that are merely true are in
-  their own block at the bottom where they cannot be mistaken for chores.
+  ⚠️ THE WASTE NUMBER IS A RESULT, NOT A STEP. It used to be in the sequence,
+  which meant a Square account with no sales in it produced a step that could
+  never be finished — so "next" pointed at it forever and the remaining steps
+  were never offered. It is now a card that shows the figure when there is
+  one, and says what to do when there is not.
 */
 
 export default async function OnboardingPage() {
-  const { kitchen, state } = await requireKitchen({ allowUnfinished: true });
+  const { user, kitchen, state } = await requireKitchen({
+    allowUnfinished: true,
+  });
 
   const byId = new Map(state.steps.map((s) => [s.step, s]));
   const next = nextTask(state.steps);
   const { done, total } = progress(state.steps);
-  const facts = state.steps.filter((s) => s.kind === "fact");
   const finished = done === total;
+
+  // Connected, but nothing has arrived. Step 2 is done when there is usage to
+  // build on, so this pair is exactly "a till with no sales in it" — the state
+  // that quietly stalls everything downstream.
+  const waitingForSales = (byId.get(1)?.done ?? false) && !byId.get(2)?.done;
+
+  // Best effort. A missing waste number must never stop this page rendering.
+  const waste = await api<Waste>("/onboarding/waste", {
+    headers: serviceHeaders(user.id),
+  }).catch(() => null);
+
+  const facts = state.steps.filter((s) => s.kind === "fact");
 
   return (
     <div className="mx-auto max-w-2xl px-6 py-12">
@@ -56,10 +69,42 @@ export default async function OnboardingPage() {
       <p className="mt-4 text-dim">
         {finished
           ? "All done. Your agent is trading."
-          : next
-            ? `Next: ${byId.get(next.step)?.name.toLowerCase()}.`
-            : "Nothing left to do."}
+          : waitingForSales
+            ? "Waiting on your first sales."
+            : next
+              ? `Next: ${byId.get(next.step)?.name.toLowerCase()}.`
+              : "Nothing left to do."}
       </p>
+
+      {/* ⚠️ CONNECTING A TILL IS NOT THE SAME AS HAVING DATA, and everything
+          below needs data. With no sales there are no ingredients, so there
+          is no waste number AND nothing to count — the setup silently stalled
+          with an empty page and no explanation. Say it once, at the top,
+          with the one action that unblocks it. */}
+      {waitingForSales && (
+        <div className="mt-6 rounded-lg border border-warn/40 bg-warn/10 p-5">
+          <p className="font-medium text-warn">
+            Your till is connected, but nothing has come through it yet
+          </p>
+          <p className="mt-2 text-sm text-dim">
+            Stockpot builds everything — what you use, what you waste, what you
+            can spare — out of sales you have actually made. Until some arrive
+            there are no ingredients to count and nothing for your agent to
+            work with.
+          </p>
+          <p className="mt-2 text-sm text-dim">
+            Square cannot backdate sales, so an account made today starts empty.
+            Ring some up and they appear here on their own — or use sample sales
+            to see the whole thing working now.
+          </p>
+          <Link
+            href="/onboarding/pos"
+            className="mt-4 inline-block rounded bg-link px-4 py-2 text-sm font-medium text-bg"
+          >
+            Start with sample sales
+          </Link>
+        </div>
+      )}
 
       <ol className="mt-8 space-y-3">
         {TASKS.map((task, i) => {
@@ -92,18 +137,19 @@ export default async function OnboardingPage() {
                 <div className="flex-1">
                   <p
                     className={
-                      step.done || isNext
-                        ? "font-medium"
-                        : "font-medium text-dim"
+                      step.done || isNext ? "font-medium" : "font-medium text-dim"
                     }
                   >
                     {step.name}
+                    {task.optional && (
+                      <span className="ml-2 text-xs font-normal text-dim">
+                        optional
+                      </span>
+                    )}
                   </p>
                   {step.detail && (
                     <p className="mt-0.5 text-sm text-dim">{step.detail}</p>
                   )}
-                  {/* What happens after — only where it is about to matter,
-                      so the page does not become a wall of explanation. */}
                   {isNext && (
                     <p className="mt-2 text-sm text-dim">
                       <span className="text-ink">What happens next:</span>{" "}
@@ -125,14 +171,66 @@ export default async function OnboardingPage() {
                   </Link>
                 )}
               </div>
+
+              {/* An optional step must be visibly escapable, or it is not
+                  optional. No state is stored — skipping is just going on to
+                  the next thing, and this stays available afterwards. */}
+              {isNext && task.optional && (
+                <p className="mt-3 pl-8 text-sm">
+                  <Link
+                    href={TASKS[i + 1]?.href ?? "/market"}
+                    className="text-dim underline"
+                  >
+                    Skip for now
+                  </Link>
+                </p>
+              )}
             </li>
           );
         })}
       </ol>
 
+      {/* THE RESULT. Shown when it exists, honest about why when it does
+          not — and in that case it links to the thing that fixes it. */}
+      <section className="mt-8">
+        {waste?.ready ? (
+          <Link
+            href="/onboarding/waste"
+            className="block rounded-lg border border-warn/40 bg-warn/10 p-5 hover:border-warn"
+          >
+            <p className="text-xs uppercase tracking-widest text-warn">
+              Estimate — not a measurement
+            </p>
+            <p className="mt-2 text-2xl font-bold">
+              {money(waste.total_wasted_minor ?? 0, waste.currency ?? "INR")}
+            </p>
+            <p className="mt-1 text-sm text-dim">
+              went in the bin over {waste.days_with_data} days. See the working →
+            </p>
+          </Link>
+        ) : (
+          <div className="rounded-lg border border-line bg-panel/50 p-5">
+            <p className="font-medium">Your waste number</p>
+            <p className="mt-1 text-sm text-dim">
+              {byId.get(1)?.done
+                ? "Nothing has come through from your till yet. It appears here on its own once it does."
+                : "Appears once your sales are connected."}
+            </p>
+            {byId.get(1)?.done && (
+              <Link
+                href="/onboarding/pos"
+                className="mt-3 inline-block text-sm text-link underline"
+              >
+                No sales in your till? Start with sample sales instead
+              </Link>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* Facts. True, but nobody's to-do — so no ticks and no buttons that
           imply work. */}
-      <section className="mt-10">
+      <section className="mt-8">
         <h2 className="text-xs font-medium uppercase tracking-wide text-dim">
           Already handled for you
         </h2>

@@ -11,7 +11,12 @@ import { useState } from "react";
   forwards it. It is encrypted before it is stored — see app/clients/pos_store.py.
 */
 
-export default function ConnectPos() {
+export default function ConnectPos({
+  connected,
+}: {
+  /** The provider already connected, if any. */
+  connected: string | null;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState<"square" | "sample" | null>(null);
   const [token, setToken] = useState("");
@@ -48,6 +53,19 @@ export default function ConnectPos() {
 
   return (
     <div className="mt-8 space-y-6">
+      {connected && (
+        <div className="rounded border border-go/40 bg-go/10 px-5 py-4">
+          <p className="font-medium text-go">
+            Connected{connected === "square" ? " to Square" : ""}
+          </p>
+          <p className="mt-1 text-sm text-dim">
+            {connected === "square"
+              ? "Sales will appear as they are rung up. Square cannot backdate, so an account made today starts empty."
+              : "Running on sample sales. Connect Square below whenever you are ready and it will use your real figures instead."}
+          </p>
+        </div>
+      )}
+
       <section className="rounded border border-line bg-panel p-5">
         <h2 className="font-medium">Connect Square</h2>
         <p className="mt-1 text-sm text-dim">

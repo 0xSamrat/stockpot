@@ -1,31 +1,27 @@
 import Link from "next/link";
 
 import type { OnboardingState } from "@/lib/api";
-import { nextTask, TASKS } from "@/lib/steps";
+import { taskAfter } from "@/lib/steps";
 
 /**
  * The bottom of every setup page: where you go next.
  *
- * ⚠️ NO PAGE MAY BE A DEAD END. The first version dropped you on a screen
- * with no way forward and no idea what came after. Every setup page now ends
- * either with the next thing or with "that is everything".
+ * ⚠️ NO SCREEN MAY BE A DEAD END — INCLUDING THE EMPTY ONES.
+ *
+ * The first version put this on the success branch only. The waste page's
+ * "nothing to show yet" state then had no way forward at all, so anyone whose
+ * sales had not arrived simply stopped there. An empty state is the branch
+ * that MOST needs a way onward, not the one that needs it least.
  */
 export default function NextStep({
-  /** The step this page IS, so the footer looks at what follows it. */
-  after: current,
+  after,
   state,
 }: {
+  /** The step this page IS, so the footer looks at what follows it. */
   after: number;
   state: OnboardingState;
 }) {
-  const position = TASKS.findIndex((t) => t.step === current);
-
-  // What follows THIS step, not merely the first unfinished one — so the
-  // footer stays right when someone revisits a page they already completed.
-  const next =
-    TASKS.slice(position + 1).find(
-      (t) => !state.steps.find((s) => s.step === t.step)?.done,
-    ) ?? nextTask(state.steps);
+  const next = taskAfter(after, state.steps);
   const step = next && state.steps.find((s) => s.step === next.step);
 
   return (
@@ -35,8 +31,9 @@ export default function NextStep({
           Next:{" "}
           <Link href={next.href} className="text-link underline">
             {step.name.toLowerCase()}
-          </Link>{" "}
-          — {next.after}
+          </Link>
+          {next.optional && <span className="text-dim"> (optional)</span>} —{" "}
+          {next.after}
         </p>
       ) : (
         <p className="text-dim">

@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ConnectPosPage() {
   const { state } = await requireKitchen({ allowUnfinished: true });
+  const step = state.steps.find((s) => s.step === 1);
 
   return (
     <StepFrame
@@ -21,7 +22,7 @@ export default async function ConnectPosPage() {
       why="Nothing else in the app works until it has something to read. This is the only step that blocks the rest."
       state={state}
     >
-      <ConnectPos />
+      <ConnectPos connected={step?.done ? (step.detail ?? null) : null} />
     </StepFrame>
   );
 }

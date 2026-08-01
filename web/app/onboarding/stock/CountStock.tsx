@@ -61,12 +61,26 @@ export default function CountStock({ lines }: { lines: StockLine[] }) {
     }
   }
 
+  // ⚠️ THIS USED TO SAY "connect your sales first" TO SOMEONE WHO ALREADY
+  // HAD. Your ingredients come from what you have sold, so a till with no
+  // sales in it produces no ingredients — and this page then had nothing to
+  // show and nothing to click.
   if (lines.length === 0) {
     return (
-      <p className="mt-8 rounded border border-line bg-panel px-5 py-4 text-sm text-dim">
-        Nothing to count yet — connect your sales first and your ingredients
-        will appear here.
-      </p>
+      <div className="mt-8 rounded-lg border border-line bg-panel p-5">
+        <p className="font-medium">Nothing to count yet</p>
+        <p className="mt-2 text-sm text-dim">
+          Your ingredient list is worked out from what you have sold, and no
+          sales have come through your till yet. Once they do, everything you
+          cook with appears here ready to count.
+        </p>
+        <a
+          href="/onboarding/pos"
+          className="mt-4 inline-block rounded bg-link px-4 py-2 text-sm font-medium text-bg"
+        >
+          Start with sample sales instead
+        </a>
+      </div>
     );
   }
 
