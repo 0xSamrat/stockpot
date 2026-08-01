@@ -41,10 +41,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.prava.base import Merchant, PravaClient, PravaError, Product
 from app.clients.prava.client import minor_to_decimal_string
+from app.config import get_settings
 from app.delivery.service import Outcome
 from app.exchange.clearing import settlement_amount_minor
 from app.exchange.state import ListingStatus
-from app.models import Bid, Charge, Delivery, LedgerEntry, Listing, Mandate
+from app.models import (
+    Bid,
+    Charge,
+    Delivery,
+    LedgerEntry,
+    Listing,
+    Mandate,
+    Restaurant,
+)
 
 log = structlog.get_logger("app.settlement")
 
@@ -172,6 +181,62 @@ async def open_authorisation(
         prava_session=prava_session.session_id,
     )
     return mandate, prava_session.iframe_url
+
+
+async def open_standing_authorisation(
+    prava: PravaClient,
+    *,
+    restaurant: Restaurant,
+    cap_minor: int,
+    currency: str,
+) -> str:
+    """Authorise a card BEFORE any trade exists. Returns the approve URL.
+
+    ⚠️ THE USER ID IS THE ENTIRE MECHANISM. `f"stockpot-{restaurant.id}"` is
+    the same string `app/api/fulfilment.py` builds when a trade needs paying,
+    and `find_mandate_for_user` looks mandates up by exactly that. So one set
+    up here is found and bound automatically at trade time — with nothing
+    stored on our side and no change whatsoever to how charges work.
+
+    ⚠️ IT WRITES NO ROW, DELIBERATELY. `mandates` is per-listing by design:
+    `UNIQUE(listing_id)`, `NOT NULL`. Loosening either on the money path, to
+    duplicate something Prava already holds, would be real risk for no gain.
+
+    ⚠️ AND IT IS A HEAD START, NOT A GUARANTEE. Found 31 Jul by charging a
+    real mandate: the mandate lasts 7 days but the AUTHORIZATION inside it
+    goes stale after about two hours. When that happens `state` stops being
+    "available", `find_mandate_for_user` returns None, and the trade path
+    opens a fresh authorisation exactly as it does today. Nothing breaks —
+    but the screen must say so rather than showing a tick that quietly
+    stopped meaning anything. See docs/05-RISKS.md.
+    """
+    prava_session = await prava.create_mandate(
+        user_id=f"stockpot-{restaurant.id}",
+        user_email=restaurant.owner_email or get_settings().owner_email or "",
+        cap_minor=cap_minor,
+        currency=currency,
+        description=f"Stockpot ingredient trades for {restaurant.name}",
+        merchant=PLATFORM_MERCHANT,
+        products=[
+            Product(
+                description=(
+                    f"Ingredient trades up to "
+                    f"{minor_to_decimal_string(cap_minor)} {currency}"
+                ),
+                unit_price=Decimal(minor_to_decimal_string(cap_minor)),
+            )
+        ],
+        max_charges=MANDATE_MAX_CHARGES,
+        valid_until=datetime.now(UTC) + timedelta(days=MANDATE_VALID_DAYS),
+    )
+
+    log.info(
+        "settlement.standing_authorisation_opened",
+        restaurant_id=str(restaurant.id),
+        cap_minor=cap_minor,
+        prava_session=prava_session.session_id,
+    )
+    return prava_session.iframe_url
 
 
 async def bind_mandate(

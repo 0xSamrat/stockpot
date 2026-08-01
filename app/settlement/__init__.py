@@ -15,6 +15,7 @@ from app.settlement.service import (
     charge_for_delivery,
     idempotency_reference,
     open_authorisation,
+    open_standing_authorisation,
 )
 
 __all__ = [
@@ -27,4 +28,5 @@ __all__ = [
     "charge_for_delivery",
     "idempotency_reference",
     "open_authorisation",
+    "open_standing_authorisation",
 ]

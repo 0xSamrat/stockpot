@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.auth import current_restaurant
 from app.brain.waste import DEFAULT_WINDOW_DAYS, estimate_waste
 from app.clients import pos_store
+from app.clients.prava.base import PravaError
 from app.config import get_settings
 from app.db import get_session
 from app.models import (
@@ -39,6 +40,7 @@ from app.models import (
 )
 from app.onboarding import linking, starter
 from app.security.crypto import EncryptionNotConfigured
+from app.settlement import open_standing_authorisation
 
 log = structlog.get_logger("app.api.onboarding")
 
@@ -480,6 +482,126 @@ async def state(
         "currency": currency,
         "steps": steps,
         "blocked": [s["name"] for s in steps if s["gate"] and not s["done"]],
+    }
+
+
+def prava_client_for(settings) -> tuple[object, bool]:
+    """The Prava client, and whether it is the real one.
+
+    ⚠️ THE FAKE IS NOT A LIE ON SCREEN. Everything that uses this reports
+    `live` back, so a page can say "this is the sandbox" rather than showing a
+    sandbox approval as though a real card were authorised.
+    """
+    if settings.prava_secret_key and settings.prava_base_url:
+        from app.clients.prava import HttpPravaClient
+
+        return HttpPravaClient(), True
+
+    from app.clients.prava.fake import FakePravaClient
+
+    return FakePravaClient(), False
+
+
+class MandateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Defaults to the kitchen's own spending limit rather than a number we
+    # invented for them.
+    cap_minor: int | None = Field(default=None, ge=0, le=100_000_000)
+
+
+@router.post("/mandate")
+async def open_card_authorisation(
+    body: MandateRequest,
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """Step 8, the optional half. Authorise a card before any trade exists.
+
+    ⚠️ A HEAD START, NEVER A GUARANTEE. The mandate lasts 7 days but the
+    AUTHORIZATION inside it goes stale in about two hours (docs/05-RISKS.md,
+    found 31 Jul by charging a real one). When it lapses, `find_mandate_for_user`
+    stops returning it and the trade path opens a fresh one exactly as it does
+    today. Nothing breaks — but every caller must SAY so, because a tick that
+    quietly stopped meaning anything is worse than no tick at all.
+    """
+    settings = get_settings()
+    cap = body.cap_minor if body.cap_minor is not None else me.auto_threshold_minor
+    client, live = prava_client_for(settings)
+    try:
+        url = await open_standing_authorisation(
+            client, restaurant=me, cap_minor=cap, currency=settings.currency
+        )
+    except PravaError as exc:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            f"Could not reach the card provider: {exc}",
+        ) from exc
+    finally:
+        await client.aclose()
+
+    return {
+        "approve_url": url,
+        "cap_minor": cap,
+        "currency": settings.currency,
+        "live": live,
+        "detail": (
+            f"Approve up to {money(cap, settings.currency)} with your passkey. "
+            "Nothing is taken now, and nothing is taken until food is delivered."
+        ),
+        # Said in the response, not only in the UI, so any client that renders
+        # this cannot accidentally present it as permanent.
+        "expires_note": (
+            "Card approvals go stale after about two hours. If yours has "
+            "lapsed by the time you win a trade, we simply ask again — nothing "
+            "is lost."
+        ),
+    }
+
+
+@router.get("/mandate")
+async def card_authorisation_status(
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """Live from Prava. Deliberately NOT part of `/onboarding/state`, which
+    runs on every page load — a third-party call there would put Prava in the
+    path of the whole website."""
+    settings = get_settings()
+    client, live = prava_client_for(settings)
+    try:
+        found = await client.find_mandate_for_user(f"stockpot-{me.id}")
+    except PravaError as exc:
+        # A provider outage is not a setup failure. Say what is unknown.
+        log.warning("onboarding.mandate_status_failed", error=str(exc))
+        return {
+            "authorised": False,
+            "unknown": True,
+            "live": live,
+            "detail": f"Could not check with the card provider: {exc}",
+        }
+    finally:
+        await client.aclose()
+
+    if found is None:
+        return {
+            "authorised": False,
+            "unknown": False,
+            "live": live,
+            "detail": "No card approved yet. This is optional — you can do it later.",
+        }
+    return {
+        "authorised": True,
+        "unknown": False,
+        "live": live,
+        "cap_minor": found.approved_amount_minor,
+        "remaining_minor": found.remaining_minor,
+        "currency": found.currency,
+        "detail": (
+            f"Approved up to {money(found.approved_amount_minor, found.currency)}. "
+            "This goes stale after about two hours — if it has by the time you "
+            "win a trade, we ask again."
+        ),
     }
 
 
