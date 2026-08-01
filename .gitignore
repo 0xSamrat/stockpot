@@ -1,0 +1,36 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# Per-restaurant POS tokens. `*.local.*` is the convention for anything that
+# holds real credentials but needs to sit next to its non-secret template.
+*.local.json
+*.local.yaml
+*.local.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# uv
+uv.lock.bak
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+
+# ngrok auth token — repo-local on purpose, never committed
+ngrok.yml
