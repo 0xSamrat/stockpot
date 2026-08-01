@@ -119,6 +119,18 @@ Do not architect settlement around it.
   SHORTLY BEFORE the demo — minutes, not hours. Rehearse the timing.
   Recorded in `tests/fixtures/prava/mandate-charge-DECLINED.json`.
 
+  ⚠️ **CORRECTION, 2 Aug — this does NOT mean a card cannot be authorised in
+  advance at all.** That reading was wrong, and it was mine. What expires is
+  the authorisation, in about two hours; creating a standing mandate ahead of
+  any trade works and Prava supports it directly (`merchant_scope="any"`,
+  `max_charges`, `valid_until`).
+
+  So `POST /onboarding/mandate` lets a kitchen authorise a card during setup.
+  It is a HEAD START, not a guarantee: when the authorisation lapses,
+  `find_mandate_for_user` stops returning it — it filters on
+  `state == "available"` — and the trade path opens a fresh one exactly as it
+  always did. Nothing breaks; the screen simply has to say so, which it does.
+
 - **A decline is HTTP 200, and its fields are camelCase at the top level**
   (`errorCode`, `errorMessage`) — while the session endpoints nest them under
   `error`. Two conventions in one API. Treating non-2xx as the only failure

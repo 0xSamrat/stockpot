@@ -23,9 +23,22 @@ const ALLOWED: Record<string, string> = {
   "shadow-mode": "/onboarding/shadow-mode",
   "spending-limit": "/onboarding/spending-limit",
   "payment-email": "/onboarding/payment-email",
+  mandate: "/onboarding/mandate",
   // Not under /onboarding on the API side — it is the real stock endpoint,
   // reached during setup.
   "stock-count": "/stock/count",
+};
+
+/**
+ * Reads have their OWN list, deliberately.
+ *
+ * Sharing one list would make every write target reachable by GET as well.
+ * Most would simply 405 at the API, but a whitelist whose entries mean
+ * different things depending on the verb is one refactor away from being
+ * wrong, and this one carries the service key.
+ */
+const ALLOWED_GET: Record<string, string> = {
+  "mandate-status": "/onboarding/mandate",
 };
 
 export async function POST(
@@ -59,6 +72,36 @@ export async function POST(
         body,
         headers: serviceHeaders(user.id),
       }),
+    );
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return NextResponse.json(
+        { detail: err.detail ?? err.message },
+        { status: err.status || 502 },
+      );
+    }
+    return NextResponse.json({ detail: "unexpected error" }, { status: 500 });
+  }
+}
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ path: string[] }> },
+) {
+  const { path } = await params;
+  const target = ALLOWED_GET[path.join("/")];
+  if (!target) {
+    return NextResponse.json({ detail: "not found" }, { status: 404 });
+  }
+
+  const user = await currentUser();
+  if (!user) {
+    return NextResponse.json({ detail: "not signed in" }, { status: 401 });
+  }
+
+  try {
+    return NextResponse.json(
+      await api(target, { headers: serviceHeaders(user.id) }),
     );
   } catch (err) {
     if (err instanceof ApiError) {

@@ -159,7 +159,27 @@ async def signed_up(client):
     return {"user": user, "headers": svc(user), "body": res.json()}
 
 
+async def test_without_an_email_it_says_which_field_is_missing(signed_up, client):
+    """FOUND LIVE, 2 Aug. Prava rejects an empty user_email with a flat
+    "Invalid request body", which reached the owner as a 502 telling them
+    nothing. Name the missing field instead of passing the provider through."""
+    res = await client.post(
+        "/onboarding/mandate", json={}, headers=signed_up["headers"]
+    )
+    assert res.status_code == 422
+    assert "email" in res.json()["detail"].lower()
+
+
+async def set_email(client, headers):
+    await client.post(
+        "/onboarding/payment-email",
+        json={"email": "chef@example.com"},
+        headers=headers,
+    )
+
+
 async def test_setting_up_a_card_returns_somewhere_to_approve_it(signed_up, client):
+    await set_email(client, signed_up["headers"])
     res = await client.post(
         "/onboarding/mandate", json={}, headers=signed_up["headers"]
     )
@@ -171,6 +191,7 @@ async def test_setting_up_a_card_returns_somewhere_to_approve_it(signed_up, clie
 
 
 async def test_the_cap_can_be_chosen(signed_up, client):
+    await set_email(client, signed_up["headers"])
     res = await client.post(
         "/onboarding/mandate",
         json={"cap_minor": 500_000},

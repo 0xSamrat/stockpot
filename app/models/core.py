@@ -86,12 +86,12 @@ class Restaurant(TimestampMixin, Base):
 
     # Where the payment request goes when this kitchen WINS a trade.
     #
-    # ⚠️ THIS IS NOT A STORED CARD, AND CANNOT BE. Prava authorisations need
-    # the owner's passkey and expire quickly, so nothing can be authorised in
-    # advance — see docs/05-RISKS.md. All we can do beforehand is know who to
-    # ask. Before this column there was ONE `OWNER_EMAIL` setting shared by
-    # every kitchen, so every payment request would have gone to the same
-    # person once real signups existed.
+    # ⚠️ THIS IS NOT A STORED CARD. A card CAN be authorised in advance —
+    # `POST /onboarding/mandate` does exactly that — but the authorisation
+    # goes stale after about two hours, so knowing WHO to ask still matters.
+    # Before this column there was ONE `OWNER_EMAIL` setting shared by every
+    # kitchen, so every payment request would have gone to the same person
+    # once real signups existed.
     #
     # NULL falls back to that setting, which keeps the seeded demo working.
     owner_email: Mapped[str | None] = mapped_column(Text)

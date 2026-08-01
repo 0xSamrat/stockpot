@@ -459,10 +459,12 @@ async def state(
         {
             "step": 8,
             "name": "Where to send the payment request",
-            # ⚠️ A TASK, BUT NOT "STORE A CARD" — that is impossible here.
-            # Prava authorisations need the owner's passkey and expire
-            # quickly, so nothing can be authorised ahead of time. All that
-            # can be done in advance is know WHO to ask. See docs/05-RISKS.md.
+            # ⚠️ DONE ON THE EMAIL ALONE, deliberately. A card can also be
+            # authorised up front (`POST /onboarding/mandate`), but that goes
+            # stale in about two hours — ticking a step on something that
+            # reliably lapses would be a tick that stops meaning anything.
+            # Checking it also costs a Prava call, and this endpoint runs on
+            # every page load.
             "kind": "task",
             "done": me.owner_email is not None,
             "gate": False,
@@ -526,6 +528,18 @@ async def open_card_authorisation(
     quietly stopped meaning anything is worse than no tick at all.
     """
     settings = get_settings()
+    # ⚠️ PRAVA REQUIRES A REAL ADDRESS — an empty one comes back as a flat
+    # "Invalid request body", which tells the owner nothing. Found live on
+    # 2 Aug with a kitchen that had not set one. Say which field is missing
+    # and where to fix it, rather than passing a provider error through.
+    payer_email = me.owner_email or settings.owner_email
+    if not payer_email:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Add the email your card is under first — that is where the "
+            "approval gets sent.",
+        )
+
     cap = body.cap_minor if body.cap_minor is not None else me.auto_threshold_minor
     client, live = prava_client_for(settings)
     try:
@@ -627,10 +641,9 @@ async def set_payment_email(
 ) -> dict:
     """Step 8. Who to ask for payment when this kitchen wins a trade.
 
-    ⚠️ THIS DOES NOT STORE A CARD AND CANNOT. A Prava authorisation needs the
-    owner's passkey and expires quickly — pre-authorising in advance was tried
-    and does not work (docs/05-RISKS.md). The only thing worth doing early is
-    knowing where to send the request.
+    ⚠️ THIS DOES NOT STORE A CARD. Authorising one early IS possible — see
+    `POST /onboarding/mandate` — but it lapses after about two hours, so
+    knowing where to send the request is the part that keeps working.
 
     Before this there was ONE `OWNER_EMAIL` setting shared by every kitchen,
     so once real people signed up every payment request would have gone to the

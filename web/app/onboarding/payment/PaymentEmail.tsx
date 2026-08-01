@@ -6,10 +6,10 @@ import { useState } from "react";
 /*
   Step 8. Where the request to pay is sent.
 
-  ⚠️ NO CARD IS ENTERED HERE, AND THAT IS NOT A SHORTCUT. A Prava
-  authorisation needs the owner's passkey and expires quickly, so nothing can
-  be authorised ahead of a trade — pre-authorising was tried and does not
-  work. The screen says so plainly rather than implying a card is on file.
+  ⚠️ NO CARD NUMBER IS ENTERED HERE. A card CAN be authorised ahead of a
+  trade — that is the section below this one — but it lapses after about two
+  hours, so this address is the part that keeps working. Either way, no card
+  number is ever stored by us.
 */
 export default function PaymentEmail({ current }: { current: string | null }) {
   const router = useRouter();
