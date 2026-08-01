@@ -80,5 +80,45 @@ else
   ok "website's API key n/a (no web/.env.local)"
 fi
 
+# ⚠️ IS THERE A ROUTE TO THIS LAPTOP?
+#
+# The phone half of the demo goes: your phone -> Linq -> Linq POSTs to us.
+# That last hop needs the ngrok tunnel. Without it the message leaves your
+# phone, reaches Linq, and lands NOWHERE — no error anywhere, the approval
+# screen just sits on "waiting for your message" forever. That is exactly how
+# it failed, and it cost a live debugging session to find.
+#
+# The tunnel is a SEPARATE PROCESS from `make dev`. Closing that terminal, or
+# rebooting, kills it silently.
+#
+# Only checked when Linq is actually configured — a deployment with no Linq
+# key does not need a tunnel, and a false alarm here trains you to ignore the
+# whole script.
+if echo "$H" | python3 -c "
+import sys, json
+try: sys.exit(0 if json.load(sys.stdin).get('integrations', {}).get('linq') else 1)
+except Exception: sys.exit(1)" 2>/dev/null; then
+  TUNNEL=$(curl -sS -m 5 localhost:4040/api/tunnels 2>/dev/null | python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+    print(next((t['public_url'] for t in d.get('tunnels', [])
+                if t['public_url'].startswith('https')), ''))
+except Exception:
+    print('')" 2>/dev/null)
+
+  if [ -z "$TUNNEL" ]; then
+    bad "no tunnel — run: make tunnel   (phone approvals will silently never arrive)"
+  elif [ "$(curl -sS -o /dev/null -w '%{http_code}' -m 10 \
+        -H 'ngrok-skip-browser-warning: 1' "${TUNNEL}/health" 2>/dev/null)" = "200" ]; then
+    # Reaching /health proves the whole path, not just that ngrok is alive.
+    ok "tunnel reaches this app ($TUNNEL)"
+  else
+    bad "tunnel is up but does not reach the app — is it pointed at :${PORT}?"
+  fi
+else
+  ok "tunnel n/a (Linq not configured)"
+fi
+
 printf '\n  %s passed, %s failed\n\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1
