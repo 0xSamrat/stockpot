@@ -1,4 +1,4 @@
-.PHONY: demo reset check up down logs migrate revision dev worker brain scheduler test adversarial seed lint fmt psql redis-cli square square-menu square-sales square-connect sync tunnel linq-webhook linq-status
+.PHONY: demo reset check up down logs migrate revision dev worker brain scheduler test adversarial seed lint fmt psql redis-cli square square-menu square-sales square-connect sync tunnel linq-webhook linq-status web web-build web-install
 
 # ============================================================
 #  make demo   ONE command. Everything. Use this on the day.
@@ -101,3 +101,14 @@ linq-webhook:  ## point Linq at the running tunnel; writes the secret to .env
 
 linq-status:   ## what is registered, and is the number healthy
 	uv run python scripts/linq-status.py
+
+# --- the web app ----------------------------------------------------------
+
+web:           ## Next.js dev server on :3000 (needs `make demo` running)
+	cd web && npm run dev
+
+web-build:     ## production build — run this before deploying
+	cd web && npm run build
+
+web-install:   ## first-time setup
+	cd web && npm install

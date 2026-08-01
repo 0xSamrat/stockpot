@@ -10,23 +10,27 @@ Built for the Agentic Commerce Hackathon, 31 July – 2 August 2026.
 
 ## Run it
 
-```bash
-make demo
-```
+**Two processes** — the API and the web app are separate, and deploy
+separately (Fly and Vercel).
 
-**One command.** It clears any old server, starts Postgres and Redis and waits
-for them, applies the schema, seeds a fresh market, and runs the app. Ctrl-C to
-stop.
+```bash
+make demo        # terminal 1 — Postgres, Redis, migrations, seed, the API
+make web         # terminal 2 — the Next.js app on :3000
+```
 
 Then open:
 
 | | |
 |---|---|
-| **http://localhost:8000/judge** | **Judge mode.** Type *"I just ran out of paneer"* and watch six kitchens bid. |
-| **http://localhost:8000/** | **The live market.** Auctions, bids and payments as they happen. |
+| **http://localhost:3000/judge** | **Judge mode.** Type *"I just ran out of paneer"* and watch six kitchens bid. |
+| **http://localhost:3000/market** | **The live market.** Auctions, bids and payments as they happen. |
+| **http://localhost:3000/handover** | **Where money moves.** Code, doorstep, charge. |
 
 Open the market in a second window *before* you use judge mode — the bids land
 on it live.
+
+The web app talks to the API on :8000. If it says it cannot reach the API,
+`make demo` is not running — or `CORS_ORIGINS` does not list the web origin.
 
 ### Two more you'll want on the day
 
@@ -66,7 +70,7 @@ Then type a shortage into judge mode and four kitchens compete to supply you.
 
 ## The handover — where money actually moves
 
-**http://localhost:8000/handover**
+**http://localhost:3000/handover**
 
 Pick a won trade and drive both sides from one screen:
 
@@ -82,7 +86,8 @@ nothing, and if a seller could inspect they would accept their own delivery in
 full every time. Press them — that check is the whole mechanism.
 
 Both parties share one browser because a demo has one browser. Every request
-still carries the correct kitchen's API key, so the roles are genuinely
+still goes out with the correct kitchen's API key — but the key now lives on
+the **Next.js server**, never in the browser. The roles are genuinely
 enforced, not simulated. `DEMO_MODE=false` turns the key-sharing off.
 
 The charge response always names which client ran — `prava-live` or
@@ -174,7 +179,13 @@ make sync           # just pull Square into our tables
 make tunnel         # public HTTPS URL for Linq webhooks
 make linq-webhook   # register that URL with Linq
 make linq-status    # is the phone path actually going to work?
+
+make web            # the Next.js app (dev)
+make web-build      # production build — run before deploying
 ```
+
+**The web app lives in `web/`.** Next.js 16, React 19, Tailwind 4, TypeScript.
+Deployed to Vercel; the API deploys to Fly. See `docs/07-DEPLOY.md`.
 
 Production splits the api, brain and scheduler into separate processes — see
 `docs/01-ARCHITECTURE.md`. They run in one process by default because a demo
@@ -196,6 +207,7 @@ them.
 | `docs/04-DEMO.md` | The 2:30 script. Rehearse it. |
 | `docs/05-RISKS.md` | **Read the banner.** Answered questions, open risks, and every trap found the hard way. |
 | `docs/06-TESTING.md` | How we test, the attack suite, and what is still untested. |
+| `docs/07-DEPLOY.md` | Fly + Supabase + Upstash + Vercel, and the traps in each. |
 | `docs/plans/` | Written plans for the bigger pieces. |
 
 **Start with `docs/05-RISKS.md`.** It records what is actually true — including

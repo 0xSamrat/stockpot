@@ -1,61 +1,44 @@
-"""Serving the two pages.
+"""The event stream, and nothing else.
 
-Read from disk on every request in dev so a tweak shows up on refresh without
-restarting the app. At 2am before a demo that matters more than a microsecond.
+⚠️ THE HTML PAGES ARE GONE. `/`, `/judge` and `/handover` used to be served
+from `app/web/*.html`; they are now the Next.js app in `web/`, deployed
+separately to Vercel. Deleted 1 Aug once the replacement had parity — built
+first, removed second, so there was never a moment with no working screen.
+
+What remains here is `/events`, which is not a page: it is the Server-Sent
+Events feed the market screen consumes over CORS.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from fastapi import APIRouter, HTTPException, status
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 
 from app.api.events import broadcaster
 
-WEB_DIR = Path(__file__).resolve().parents[1] / "web"
-
 router = APIRouter(tags=["web"])
-
-
-def _page(name: str) -> HTMLResponse:
-    path = WEB_DIR / name
-    if not path.exists():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"{name} is missing")
-    return HTMLResponse(path.read_text())
-
-
-@router.get("/", response_class=HTMLResponse)
-async def dashboard() -> HTMLResponse:
-    """The live market. What is on screen when a judge arrives."""
-    return _page("dashboard.html")
-
-
-@router.get("/judge", response_class=HTMLResponse)
-async def judge_mode() -> HTMLResponse:
-    """P10-02. A stranger types a shortage and watches six agents bid."""
-    return _page("judge.html")
-
-
-@router.get("/handover", response_class=HTMLResponse)
-async def handover() -> HTMLResponse:
-    """Beat 4. The code, the doorstep and the charge, both parties on screen."""
-    return _page("fulfilment.html")
 
 
 @router.get("/events")
 async def events() -> StreamingResponse:
     """Server-Sent Events. ONE reader fans out to every browser in memory —
     a consumer group per browser would make them steal each other's messages
-    and each see about half the market. See app/api/events.py."""
+    and each see about half the market. See app/api/events.py.
+
+    Cross-origin now: the browser is on Vercel, this is on Fly. `EventSource`
+    obeys CORS like any other request, so the origin must be listed in
+    `CORS_ORIGINS` or the feed never connects.
+    """
     return StreamingResponse(
         broadcaster.subscribe(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
-            # Stops nginx buffering the stream into uselessness if this ever
-            # sits behind a proxy.
+            # Stops a proxy buffering the stream into uselessness. Fly's edge
+            # does not buffer, but this costs nothing and the failure it
+            # prevents — a feed that connects and then shows nothing — is
+            # miserable to diagnose live.
             "X-Accel-Buffering": "no",
         },
     )
