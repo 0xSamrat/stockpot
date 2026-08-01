@@ -414,7 +414,12 @@ async def test_leaving_shadow_mode_needs_confirmed_stock(client, kitchen):
         json={"watching": False},
     )
     assert r.status_code == 409
-    assert "confirm your stock" in r.json()["detail"]
+    detail = r.json()["detail"]
+    # The wording changed from "confirm your stock — POST /stock/count" when
+    # the copy stopped being written for developers. Same meaning, and now
+    # also pinned: the owner must never be shown an API endpoint.
+    assert "shelf" in detail.lower()
+    assert "/stock/count" not in detail
 
 
 async def test_a_kitchen_not_in_shadow_mode_still_bids(db_session, redis, keen_buyer):

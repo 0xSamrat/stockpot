@@ -158,18 +158,24 @@ export default async function OnboardingPage() {
                   )}
                 </div>
 
-                {(isNext || step.done) && (
-                  <Link
-                    href={task.href}
-                    className={
-                      isNext
-                        ? "shrink-0 rounded bg-link px-4 py-2 text-sm font-medium text-bg"
-                        : "shrink-0 self-center text-sm text-link underline"
-                    }
-                  >
-                    {step.done ? "change" : task.action}
-                  </Link>
-                )}
+                {/* ⚠️ EVERY STEP IS REACHABLE, ALWAYS.
+                    The highlight says what is RECOMMENDED next; it must not
+                    lock the others. Only the next step and the finished ones
+                    had a link, so anyone held up on one — a till with no
+                    sales in it, say — could not get to the rest at all, and
+                    the optional step was unreachable too. Where a step really
+                    does depend on another, its own page explains why rather
+                    than the door being invisible. */}
+                <Link
+                  href={task.href}
+                  className={
+                    isNext
+                      ? "shrink-0 rounded bg-link px-4 py-2 text-sm font-medium text-bg"
+                      : "shrink-0 self-center text-sm text-link underline"
+                  }
+                >
+                  {step.done ? "change" : task.action}
+                </Link>
               </div>
 
               {/* An optional step must be visibly escapable, or it is not

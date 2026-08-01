@@ -603,9 +603,13 @@ async def set_shadow_mode(
         == 0
     ):
         # Trading on guessed stock spends real money on a guess.
+        #
+        # ⚠️ THE OWNER READS THIS. It used to end "— POST /stock/count", which
+        # is a note to a developer, not something to show a chef.
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "confirm your stock before trading for real — POST /stock/count",
+            "Count what is on your shelf first. Trading for real on a guessed "
+            "shelf would spend real money on a guess.",
         )
 
     me.shadow_mode = body.watching
