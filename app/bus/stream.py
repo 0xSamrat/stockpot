@@ -68,10 +68,24 @@ def make_redis(url: str | None = None) -> aioredis.Redis:
 
     Deliberately not cached: each blocking consumer needs its own.
     """
+    settings = get_settings()
+    # ⚠️ THE SOCKET TIMEOUT MUST OUTLAST THE LONGEST BLOCKING READ.
+    #
+    # XREAD/XREADGROUP hold the connection open for `sse_block_ms`. If the
+    # socket gives up first, the client raises TimeoutError, reconnects and
+    # retries — which on a hosted Redis costs EXTRA billed commands and fills
+    # the log with errors that look like an outage. Caught on Upstash on
+    # 1 Aug: a 30s block against a shorter socket timeout.
+    #
+    # The margin covers a slow round trip to the region.
+    block_seconds = settings.sse_block_ms / 1000
     return aioredis.from_url(
-        url or get_settings().redis_url,
+        url or settings.redis_url,
         decode_responses=True,
         health_check_interval=30,
+        socket_timeout=block_seconds + 15,
+        socket_connect_timeout=10,
+        retry_on_timeout=True,
     )
 
 

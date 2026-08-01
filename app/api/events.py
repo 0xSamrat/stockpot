@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 import structlog
 
 from app.bus import STREAM, Envelope, make_redis
+from app.config import get_settings
 
 log = structlog.get_logger("app.api.events")
 
@@ -36,6 +37,11 @@ QUEUE_SIZE = 100
 # Replayed to a browser the moment it connects, so a judge who arrives
 # mid-auction sees context instead of a blank screen.
 BACKLOG_SIZE = 50
+
+
+# How often to check whether a browser has turned up, when none has. Local
+# only — no Redis command is issued.
+IDLE_RECHECK_SECONDS = 1.0
 
 
 class Broadcaster:
@@ -74,12 +80,25 @@ class Broadcaster:
 
         Starts from `$` (new messages only) — a browser opening the dashboard
         wants the market as it is now, not a replay of everything since boot.
+
+        ⚠️ NO SUBSCRIBERS, NO READS. On a hosted Redis every XREAD is billed,
+        and a dashboard nobody has open was quietly costing a command every
+        five seconds forever — around 518,000 a month to fan out to an empty
+        room. When nobody is watching this loop idles locally instead, at zero
+        Redis cost, and picks up again the moment a browser connects. Nothing
+        is missed: it reads from `$`, so a new viewer starts from now anyway.
         """
         last_id = "$"
         while True:
             try:
+                if not self._subscribers:
+                    # Local sleep. Costs nothing, and a browser connecting is
+                    # noticed within this interval.
+                    await asyncio.sleep(IDLE_RECHECK_SECONDS)
+                    continue
+
                 response = await self._redis.xread(
-                    {STREAM: last_id}, count=20, block=5000
+                    {STREAM: last_id}, count=20, block=get_settings().sse_block_ms
                 )
                 if not response:
                     # Keep the connection warm through quiet spells, or
