@@ -31,7 +31,15 @@ from app.logging import configure_logging
 
 log = structlog.get_logger("app.workers.scheduler")
 
+# Default only. `SCHEDULER_TICK_SECONDS` overrides it — see app/config.py for
+# what this costs on a metered Redis.
 TICK_SECONDS = 1.0
+
+
+def tick_seconds() -> float:
+    from app.config import get_settings
+
+    return get_settings().scheduler_tick_seconds
 
 
 async def tick() -> list[str]:
@@ -54,7 +62,8 @@ async def tick() -> list[str]:
 
 
 async def run(stop: asyncio.Event) -> None:
-    log.info("scheduler.started", tick_seconds=TICK_SECONDS)
+    every = tick_seconds()
+    log.info("scheduler.started", tick_seconds=every)
     while not stop.is_set():
         try:
             closed = await tick()
@@ -66,7 +75,7 @@ async def run(stop: asyncio.Event) -> None:
             log.exception("scheduler.tick_failed")
 
         with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), timeout=TICK_SECONDS)
+            await asyncio.wait_for(stop.wait(), timeout=every)
     log.info("scheduler.stopped")
 
 

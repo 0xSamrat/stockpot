@@ -93,6 +93,30 @@ class Settings(BaseSettings):
     # deliverable and a silent missing key on stage is worse.
     demo_mode: bool = True
 
+    # ---- polling rates, and why they are a money question -----------------
+    #
+    # These three loops are the ONLY things that talk to Redis when the market
+    # is idle, and together they decide whether a hosted Redis free tier lasts
+    # a week or a year. At the defaults below:
+    #
+    #   scheduler  1/s   -> 2,592,000 commands a month
+    #   SSE read   1/5s  ->   518,400
+    #   brain      1/10s ->   777,600
+    #                        ---------
+    #                        3,888,000  vs Upstash free tier of 500,000
+    #
+    # That is 7.8x over — about FOUR DAYS of continuous running. A 2-hour demo
+    # costs roughly 11,000 commands, so the defaults are right for a demo and
+    # wrong for anything left switched on.
+    #
+    # For an always-on deployment inside a free tier, set:
+    #   SCHEDULER_TICK_SECONDS=10  BRAIN_TICK_SECONDS=60  SSE_BLOCK_MS=30000
+    # which lands near 475,000 a month. The cost is latency: an auction can
+    # close up to SCHEDULER_TICK_SECONDS late.
+    scheduler_tick_seconds: float = 1.0
+    brain_tick_seconds: float = 10.0
+    sse_block_ms: int = 5_000
+
     # Origins allowed to call this API from a browser. Comma-separated.
     # Development default covers the Next.js dev server; production must set
     # this to the real Vercel domain. NEVER "*" — see app/main.py.

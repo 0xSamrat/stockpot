@@ -145,6 +145,43 @@ With two workers, half the browsers miss half the market and a replayed 👍
 could be handled twice. Scaling out means moving both into Redis first. This
 is correctness, not laziness.
 
+## ⚠️ Free tiers, and how fast this burns them
+
+Three loops poll even when nothing is happening. At the default rates:
+
+| Loop | Rate | Redis commands/month |
+|---|---|---|
+| scheduler timer wheel | 1/s | 2,592,000 |
+| SSE stream reader (idle) | 1/5s | 518,400 |
+| brain tick | 1/10s | 777,600 |
+| **total** | | **3,888,000** |
+
+Upstash free is **500,000/month** — so the defaults are **7.8x over**, about
+**four days** of continuous running.
+
+A demo is not the problem: two hours costs roughly 11,000 commands. Leaving
+the app switched on is.
+
+**For always-on inside the free tier**, set these on Fly:
+
+```bash
+fly secrets set SCHEDULER_TICK_SECONDS=10 BRAIN_TICK_SECONDS=60 SSE_BLOCK_MS=30000
+```
+
+That lands near 475,000/month. The only cost is latency — an auction can close
+up to `SCHEDULER_TICK_SECONDS` late. Put the scheduler back to 1 before a live
+demo.
+
+**Supabase free** is not command-metered, but note two things: the project
+**pauses after 7 days of inactivity** (wake it before demo day), and the
+scheduler queries Postgres on every tick too, so the same setting reduces
+database load.
+
+**Fly is not free.** The old free allowance is gone. `shared-cpu-1x` with
+512MB running 24/7 is a few dollars a month, and `min_machines_running = 1`
+means it never sleeps — which it must not, because the scheduler lives in that
+process.
+
 ## Costs
 
 Fly `shared-cpu-1x` 512MB, Supabase free, Upstash free, Vercel hobby — a demo

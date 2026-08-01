@@ -41,6 +41,10 @@ log = structlog.get_logger("app.bus")
 
 # How long a message must sit unacked before another consumer may claim it.
 DEFAULT_MIN_IDLE_MS = 30_000
+# Default only. `SSE_BLOCK_MS` overrides it. A longer block means fewer
+# commands against a metered Redis and NO loss of latency — XREADGROUP returns
+# the instant a message arrives; the block is only how long it waits when
+# nothing is happening. See app/config.py.
 DEFAULT_BLOCK_MS = 5_000
 DEFAULT_BATCH = 10
 
@@ -232,7 +236,7 @@ async def consume(
     stop: asyncio.Event | None = None,
     redis: aioredis.Redis | None = None,
     stream: str = STREAM,
-    block_ms: int = DEFAULT_BLOCK_MS,
+    block_ms: int | None = None,
     batch: int = DEFAULT_BATCH,
     min_idle_ms: int = DEFAULT_MIN_IDLE_MS,
     max_messages: int | None = None,
@@ -242,6 +246,9 @@ async def consume(
     Returns the number of messages successfully handled and acked.
     """
     stop = stop or asyncio.Event()
+    # Resolved here, not in the signature, so SSE_BLOCK_MS is read at call
+    # time rather than frozen at import.
+    block = block_ms if block_ms is not None else get_settings().sse_block_ms
     owns_connection = redis is None
     redis = redis or make_redis()
     delivered = 0
@@ -280,7 +287,7 @@ async def consume(
                 consumername=consumer,
                 streams={stream: ">"},
                 count=batch,
-                block=block_ms,
+                block=block,
             )
             if not response:
                 # BLOCK timed out. In bounded mode (tests) that means the

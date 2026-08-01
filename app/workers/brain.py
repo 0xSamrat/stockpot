@@ -40,7 +40,15 @@ log = structlog.get_logger("app.workers.brain")
 
 # Stock does not change every second, and signals are deduped per day, so a
 # slow tick is plenty. Fast enough that a demo does not wait.
+# Default only. `BRAIN_TICK_SECONDS` overrides it — see app/config.py.
 TICK_SECONDS = 10.0
+
+
+def tick_seconds() -> float:
+    from app.config import get_settings
+
+    return get_settings().brain_tick_seconds
+
 
 # How long a brain-created auction stays open. Short enough to watch on a
 # 2:30 video, long enough for a judge to read the reasoning.
@@ -93,7 +101,8 @@ async def tick_once(deliberator=None) -> dict:
 
 
 async def run(stop: asyncio.Event) -> None:
-    log.info("brain.started", tick_seconds=TICK_SECONDS)
+    every = tick_seconds()
+    log.info("brain.started", tick_seconds=every)
     while not stop.is_set():
         try:
             out = await tick_once()
@@ -104,7 +113,7 @@ async def run(stop: asyncio.Event) -> None:
             log.exception("brain.tick_failed")
 
         with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), timeout=TICK_SECONDS)
+            await asyncio.wait_for(stop.wait(), timeout=every)
     log.info("brain.stopped")
 
 
