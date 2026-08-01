@@ -61,6 +61,14 @@ from tests.fakes.prava import FakePravaClient
 
 D = Decimal
 TODAY = date(2026, 8, 1)
+# ONE instant shared by publishing and bidding.
+#
+# These tests used to publish at midnight on TODAY and then bid against the
+# WALL CLOCK. That worked only while TODAY was still in the future; at
+# midnight on 1 Aug real time caught up and every bid was refused with "the
+# bidding window has closed". Pin both ends to the same clock and the tests
+# are true whenever they are run.
+AT = datetime.combine(TODAY, datetime.min.time(), tzinfo=UTC)
 OWNER = "e2e-owner"
 
 
@@ -172,7 +180,7 @@ async def test_the_whole_chain_runs_without_anyone_touching_it(
         redis,
         restaurant_id=alpha.id,
         closes_in_seconds=30,
-        now=datetime.combine(TODAY, datetime.min.time(), tzinfo=UTC),
+        now=AT,
     )
     listed = [p for p in published if p.listed]
     assert listed, f"no signal became a listing: {published}"
@@ -205,6 +213,7 @@ async def test_the_whole_chain_runs_without_anyone_touching_it(
         RuleDeliberator(),
         listing_id=listing_id,
         today=TODAY,
+        now=AT,
         restaurant_ids=everyone,
     )
     bidders = [t for t in turns if t.bid]
@@ -301,7 +310,7 @@ async def test_a_second_brain_tick_does_not_relist_the_same_food(
     """Without `consumed_at` being set by the publisher, every tick would post
     the same paneer again and the market would fill with duplicates."""
     alpha = six_kitchens["restaurants"][1]
-    at = datetime.combine(TODAY, datetime.min.time(), tzinfo=UTC)
+    at = AT
 
     await tick.tick_all(db_session, today=TODAY, book=six_kitchens["book"])
     first = await publish_signals(db_session, redis, restaurant_id=alpha.id, now=at)
@@ -358,7 +367,7 @@ async def test_a_lot_too_big_for_one_buyer_is_split_and_clears(
     """
     alpha = six_kitchens["restaurants"][1]
     everyone = [r.id for r in six_kitchens["restaurants"]]
-    at = datetime.combine(TODAY, datetime.min.time(), tzinfo=UTC)
+    at = AT
 
     # Make Alpha's lot far too big for anyone: 60kg, dying tomorrow.
     from sqlalchemy import delete
@@ -431,6 +440,7 @@ async def test_a_lot_too_big_for_one_buyer_is_split_and_clears(
             RuleDeliberator(),
             listing_id=parcel.id,
             today=TODAY,
+            now=at,
             restaurant_ids=everyone,
         )
         closed = await exchange_service.close_listing(

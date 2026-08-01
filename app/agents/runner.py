@@ -64,10 +64,21 @@ async def consider_listing(
     listing_id: uuid.UUID,
     note: str = "",
     today: date | None = None,
+    now: datetime | None = None,
 ) -> AgentTurn | None:
     """One restaurant looks at one listing. Returns None if it is not even
-    eligible — its own listing, or already closed."""
-    today = today or datetime.now(UTC).date()
+    eligible — its own listing, or already closed.
+
+    `now` is threaded all the way into `place_bid`. `app/exchange/service.py`
+    promises "the clock is injected so tests can control it", and until 1 Aug
+    that promise stopped here: `today` pinned the DATE for the brain while the
+    bid validated against the WALL CLOCK. A test that published a listing at
+    midnight and bid on it a moment later therefore passed while the pinned
+    date was in the future and failed the instant real time caught up — a bomb
+    that went off at midnight rather than a bug anybody wrote that day.
+    """
+    now = now or datetime.now(UTC)
+    today = today or now.date()
 
     listing = await session.get(Listing, listing_id)
     if listing is None:
@@ -215,6 +226,7 @@ async def consider_listing(
                 price_minor=proposed,
                 currency=listing.currency,
                 qty=listing.qty,
+                now=now,
             )
             bid_id = bid.id
         except exchange_service.BidRejected as exc:
@@ -353,6 +365,7 @@ async def run_market_round(
     listing_id: uuid.UUID,
     note: str = "",
     today: date | None = None,
+    now: datetime | None = None,
     restaurant_ids: list[uuid.UUID] | None = None,
 ) -> list[AgentTurn]:
     """Every restaurant except the poster considers one listing.
@@ -381,6 +394,7 @@ async def run_market_round(
                 listing_id=listing_id,
                 note=note,
                 today=today,
+                now=now,
             )
         except Exception:
             # One agent failing must never stop the market. Five working
