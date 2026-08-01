@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -62,11 +63,39 @@ DEMO_KEYS_FILE = Path(__file__).resolve().parents[1] / "seeds" / "demo-keys.loca
 log = structlog.get_logger("app.seed")
 
 
+WEB_ENV_FILE = Path(__file__).resolve().parents[1] / "web" / ".env.local"
+
+
 def _write_demo_keys(keys: dict[str, str]) -> None:
     """Plaintext API keys for the handover page. Hashed in the database and
     unrecoverable afterwards, so this file is the only copy. Gitignored via
     `*.local.json`. Sync on purpose — it runs in a thread."""
     DEMO_KEYS_FILE.write_text(json.dumps(keys, indent=2))
+
+
+def _refresh_web_key(keys: dict[str, str]) -> None:
+    """Point the website at a key that still exists.
+
+    ⚠️ SEEDING INVALIDATES EVERY OLD KEY. They are hashed, the old rows are
+    wiped, and `web/.env.local` keeps whatever it had — so the website carries
+    on sending a key nothing recognises and every call comes back 401. It cost
+    real debugging time: `/handover` reported "a valid X-API-Key header is
+    required" while the API was perfectly healthy.
+
+    The keys and this file are generated together, so they are written
+    together. Only ever rewrites the one line, and only if the file exists —
+    a deployment has no `.env.local` and must not have one created.
+    """
+    key = keys.get("Judge's Cafe") or next(iter(keys.values()), None)
+    if key is None or not WEB_ENV_FILE.exists():
+        return
+    text = WEB_ENV_FILE.read_text()
+    if "STOCKPOT_API_KEY=" not in text:
+        return
+    WEB_ENV_FILE.write_text(
+        re.sub(r"^STOCKPOT_API_KEY=.*$", f"STOCKPOT_API_KEY={key}", text, flags=re.M)
+    )
+    log.info("seed.web_key_refreshed", file=str(WEB_ENV_FILE))
 
 
 D = Decimal
@@ -289,6 +318,7 @@ async def seed(*, today: date | None = None) -> dict:
         # They are hashed in the database and unrecoverable, so this file is
         # the only copy. `*.local.json` is gitignored.
         await asyncio.to_thread(_write_demo_keys, keys)
+        await asyncio.to_thread(_refresh_web_key, keys)
         log.info("seed.keys_written", path=str(DEMO_KEYS_FILE))
 
         return {"counts": counts, "api_keys": keys}

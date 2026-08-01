@@ -460,6 +460,10 @@ async def state(
     return {
         "restaurant": me.name,
         "shadow_mode": me.shadow_mode,
+        # The raw figure as well as the sentence, so a screen that lets you
+        # CHANGE it does not have to parse "₹1,000.00" back out of English.
+        "auto_threshold_minor": me.auto_threshold_minor,
+        "currency": currency,
         "steps": steps,
         "blocked": [s["name"] for s in steps if s["gate"] and not s["done"]],
     }

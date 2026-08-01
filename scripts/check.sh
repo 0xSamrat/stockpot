@@ -58,5 +58,27 @@ case "$MODE" in
   *)      bad "could not read the agent mode" ;;
 esac
 
+# ⚠️ DOES THE WEBSITE'S KEY STILL EXIST?
+#
+# Seeding mints new keys and wipes the old rows, but `web/.env.local` keeps
+# whatever it had. The website then sends a key nothing recognises and every
+# call 401s while the API is perfectly healthy — `/handover` reported "a valid
+# X-API-Key header is required" for exactly this reason. `make seed` now
+# rewrites it; this is the belt to that pair of braces.
+WEB_ENV="$(dirname "$0")/../web/.env.local"
+if [ -f "$WEB_ENV" ]; then
+  WK=$(grep -E '^STOCKPOT_API_KEY=.' "$WEB_ENV" 2>/dev/null | cut -d= -f2-)
+  if [ -z "$WK" ]; then
+    bad "web/.env.local has no STOCKPOT_API_KEY — /handover will not load"
+  elif [ "$(curl -sS -o /dev/null -w '%{http_code}' -m 8 \
+        -H "X-API-Key: ${WK}" "localhost:${PORT}/fulfilment" 2>/dev/null)" = "200" ]; then
+    ok "website's API key still works"
+  else
+    bad "website's API key is stale — run: make seed (it rewrites web/.env.local)"
+  fi
+else
+  ok "website's API key n/a (no web/.env.local)"
+fi
+
 printf '\n  %s passed, %s failed\n\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1
