@@ -212,13 +212,18 @@ bugs do.**
 - [ ] **P5-01** LangGraph skeleton: perceive → deliberate → policy_gate
       → act → record, Postgres checkpointer. *Accept:* graph runs on a
       fake signal, writes an `agent_decisions` row.
-- [ ] **P5-02** `deliberate` node with a tight prompt. LLM returns
+- [x] **P5-02** `deliberate` node with a tight prompt. LLM returns
       **structured JSON only** — a decision plus reasoning, never a
       computed price. *Accept:* malformed model output is caught and
       retried once, then the agent abstains rather than acting.
 - [ ] **P5-03** Agent worker consumes `market.events` per consumer
       group. *Accept:* 6 agents run concurrently without duplicate bids.
-- [ ] **P5-04** LangSmith tracing on, run id stored on every decision.
+- [x] **P5-04** LangSmith tracing on, run id stored on every decision.
+      *Done:* `app/observability/tracing.py`. Populates
+      `agent_decisions.langsmith_run_id`, a column that had existed since the
+      first migration and was never written to. Tracing is never load-bearing
+      — a real bad key returned 403 and the decision proceeded. Off entirely
+      without `LANGSMITH_API_KEY`, and then the package is not even imported.
       *Accept:* you can open a trace from a decision row.
 - [x] **P5-05** **Full autonomous cycle.** *Accept:* surplus detected →
       listed → 3 agents bid → winner declared, with zero human input.
