@@ -32,6 +32,17 @@ type Options = {
   body?: unknown;
   /** The kitchen acting. Server-side callers pass this explicitly. */
   apiKey?: string;
+  /**
+   * Extra headers. Used for the service path — `X-Service-Key` plus
+   * `X-Auth-User` — which is how a signed-in visitor acts as THEIR OWN
+   * kitchen instead of the one shared key. See lib/session.ts.
+   *
+   * When these are given, the shared `STOCKPOT_API_KEY` is deliberately NOT
+   * sent: the API tries the key first, so leaving it on would quietly make
+   * every signed-in person the demo kitchen again — the exact bug the
+   * service path exists to fix.
+   */
+  headers?: Record<string, string>;
   /** Seconds to cache. 0 disables — use for anything live. */
   revalidate?: number;
 };
@@ -40,8 +51,10 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   const { method = "GET", body, apiKey, revalidate = 0 } = opts;
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const key = apiKey ?? process.env.STOCKPOT_API_KEY;
+  const acting = opts.headers?.["X-Auth-User"];
+  const key = apiKey ?? (acting ? undefined : process.env.STOCKPOT_API_KEY);
   if (key) headers["X-API-Key"] = key;
+  Object.assign(headers, opts.headers ?? {});
 
   let res: Response;
   try {

@@ -14,23 +14,27 @@ import { NextResponse, type NextRequest } from "next/server";
  * never renew, and the user would be silently logged out mid-flow.
  */
 
-// Pages anyone may see. The landing page and the market are deliberately
-// public: the value has to come BEFORE the login wall, or the wall becomes
-// the first thing a new kitchen meets. See docs/plans/onboarding.md.
+// Pages anyone may see, and NOTHING else.
+//
+// The landing page, so there is something to arrive at. Login and the auth
+// callback, or nobody could sign in. And judge mode, which exists for a
+// stranger with no account — that is the entire point of it.
+//
+// ⚠️ /market USED TO BE HERE. It showed whichever kitchen the one shared API
+// key belonged to, which is exactly the problem `auth_user_id` fixes: a
+// visitor was looking at somebody else's stock and money. It is now behind
+// the login, where each person sees their own.
 const PUBLIC = [
   "/",
   "/login",
-  "/market",
-  "/judge",
   "/auth",
-  "/onboarding/waste",
+  "/judge",
   // ⚠️ THE JUDGE PAGE AND ITS ROUTE HANDLER MUST MATCH.
   //
-  // Judge mode exists for a stranger with no account — that is the entire
-  // point of it. Making the page public but its API private meant the fetch
-  // got redirected to /login, res.json() threw on the redirect body, and the
-  // visitor saw "Could not reach the market. Is the API running?" while both
-  // servers were perfectly healthy.
+  // Making the page public but its API private meant the fetch got redirected
+  // to /login, res.json() threw on the redirect body, and the visitor saw
+  // "Could not reach the market. Is the API running?" while both servers were
+  // perfectly healthy.
   //
   // This route creates a SHORTAGE listing and reads back agent decisions. It
   // spends nothing and reveals nothing about any kitchen's credentials.
@@ -93,6 +97,11 @@ export const config = {
       exception is /api/judge, listed in PUBLIC above: judge mode is for
       strangers by design. /api/fulfilment stays protected — it drives the
       handover and the charge.
+
+      This is the COARSE check: signed in, or not. Whether a kitchen has
+      finished setting up is decided by requireKitchen() in lib/session.ts,
+      which needs a call to the API and so does not belong on a code path
+      that runs for every single request.
     */
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
