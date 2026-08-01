@@ -27,7 +27,7 @@ import signal as signalmod
 
 import structlog
 
-from app.agents import RuleDeliberator
+from app.agents import build_deliberator
 from app.agents.runner import run_market_round
 from app.brain import tick
 from app.brain.publish import publish_signals
@@ -57,7 +57,7 @@ AUCTION_SECONDS = 30
 
 async def tick_once(deliberator=None) -> dict:
     """One full pass: notice, list, bid. Returns what happened."""
-    deliberator = deliberator or RuleDeliberator()
+    deliberator = deliberator or build_deliberator()
     redis = make_redis()
     try:
         async with session_scope() as session:

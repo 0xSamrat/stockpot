@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents import RuleDeliberator
+from app.agents import build_deliberator
 from app.agents.runner import run_market_round
 from app.api.events import broadcaster
 from app.brain import store as brain_store
@@ -188,7 +188,7 @@ async def declare_shortage(
         )
 
         turns = await run_market_round(
-            session, redis, RuleDeliberator(), listing_id=listing.id, note=body.text
+            session, redis, build_deliberator(), listing_id=listing.id, note=body.text
         )
     finally:
         await redis.aclose()
