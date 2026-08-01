@@ -21,6 +21,7 @@ export default function ConnectPos({
   const [busy, setBusy] = useState<"square" | "sample" | null>(null);
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
 
   async function connect(provider: "square" | "sample") {
     setBusy(provider);
@@ -35,14 +36,25 @@ export default function ConnectPos({
             : { provider },
         ),
       });
+      const body = await res.json().catch(() => null);
       if (!res.ok) {
-        const body = await res.json().catch(() => null);
         throw new Error(
           typeof body?.detail === "string"
             ? body.detail
             : `That did not work (${res.status}).`,
         );
       }
+
+      // ⚠️ SAY WHAT ARRIVED. Connecting a real till used to end on a silent
+      // tick, so you could not tell whether anything had come across — and
+      // for a brand new Square account the honest answer is "your menu, but
+      // no sales yet", which is worth reading rather than guessing at.
+      if (provider === "square") {
+        setResult(body?.detail ?? "Connected.");
+        setBusy(null);
+        return;
+      }
+
       router.push("/onboarding");
       router.refresh();
     } catch (err) {
@@ -53,7 +65,20 @@ export default function ConnectPos({
 
   return (
     <div className="mt-8 space-y-6">
-      {connected && (
+      {result && (
+        <div className="rounded border border-go/40 bg-go/10 px-5 py-4">
+          <p className="font-medium text-go">Connected</p>
+          <p className="mt-1 text-sm text-dim">{result}</p>
+          <a
+            href="/onboarding"
+            className="mt-3 inline-block rounded bg-link px-4 py-2 text-sm font-medium text-bg"
+          >
+            Back to setup
+          </a>
+        </div>
+      )}
+
+      {connected && !result && (
         <div className="rounded border border-go/40 bg-go/10 px-5 py-4">
           <p className="font-medium text-go">
             Connected{connected === "square" ? " to Square" : ""}

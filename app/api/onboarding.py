@@ -16,6 +16,9 @@ longer questions about a hypothetical account.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import uuid
 from decimal import Decimal
 
 import structlog
@@ -27,6 +30,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.auth import current_restaurant
 from app.brain.waste import DEFAULT_WINDOW_DAYS, estimate_waste
 from app.clients import pos_store
+from app.clients.inventory.square import (
+    PRODUCTION_BASE as SQUARE_PRODUCTION,
+)
+from app.clients.inventory.square import (
+    SANDBOX_BASE as SQUARE_SANDBOX,
+)
+from app.clients.inventory.square import (
+    SquareInventorySource,
+)
 from app.clients.prava.base import PravaError
 from app.config import get_settings
 from app.db import get_session
@@ -41,10 +53,16 @@ from app.models import (
 from app.onboarding import linking, starter
 from app.security.crypto import EncryptionNotConfigured
 from app.settlement import open_standing_authorisation
+from app.sync.service import sync_restaurant
 
 log = structlog.get_logger("app.api.onboarding")
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
+
+# Someone is watching a spinner while this runs. Long enough for a real
+# catalog and a month of orders, short enough that a dead Square does not
+# look like a hung app.
+SYNC_ON_CONNECT_TIMEOUT_SECONDS = 25.0
 
 
 def money(minor: int, currency: str) -> str:
@@ -190,6 +208,9 @@ class ConnectPosResponse(BaseModel):
     provider: str
     detail: str
     starter_history: dict | None = None
+    # What actually arrived from the till, so the screen can say so instead
+    # of showing a silent tick. None means the pull did not happen.
+    pulled: dict | None = None
 
 
 @router.post("/pos", response_model=ConnectPosResponse)
@@ -212,12 +233,45 @@ async def connect_pos(
                 status.HTTP_422_UNPROCESSABLE_ENTITY,
                 "an access token is required to connect Square",
             )
+        # ⚠️ `account_id` IS THE SQUARE LOCATION ID, not a label.
+        #
+        # Every read is scoped to it, so a made-up value means asking Square
+        # about somebody else's location — which comes back 403 FORBIDDEN and
+        # reads like a bad token. It defaulted to the string "unknown", and
+        # the web form never asked for one at all, so connecting a perfectly
+        # good key could never pull anything. Found live on 2 Aug.
+        #
+        # Resolve the real one from the token instead. Nobody should have to
+        # know their location id to connect a till.
+        account_id = body.account_id
+        if not account_id:
+            try:
+                settings = get_settings()
+                square = SquareInventorySource(
+                    body.access_token,
+                    base_url=(
+                        SQUARE_SANDBOX
+                        if settings.square_environment == "sandbox"
+                        else SQUARE_PRODUCTION
+                    ),
+                )
+                try:
+                    account_id = await square.location_id()
+                finally:
+                    await square.aclose()
+            except Exception as exc:  # noqa: BLE001 - report it, do not crash
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Could not read that Square account. Is the token right, "
+                    f"and does it have a location? ({type(exc).__name__})",
+                ) from exc
+
         try:
             await pos_store.save_connection(
                 session,
                 restaurant_id=me.id,
                 provider="square",
-                account_id=body.account_id or "unknown",
+                account_id=account_id,
                 access_token=body.access_token,
             )
         except EncryptionNotConfigured as exc:
@@ -230,10 +284,73 @@ async def connect_pos(
         log.info(
             "onboarding.pos_connected", restaurant_id=str(me.id), provider="square"
         )
+
+        # ⚠️ PULL THE DATA NOW. Connecting used to save the token and stop, so
+        # you pasted a real till key and got an empty kitchen — no menu, no
+        # sales, nothing to count, and no way to tell whether it had worked.
+        #
+        # `sync_restaurant` is idempotent (items upsert, known orders skip,
+        # usage recomputes), so a retry is safe.
+        #
+        # ⚠️ AND IT MUST NOT COST YOU THE CONNECTION. A slow or broken Square
+        # is not a reason to throw away the token you just pasted. On failure
+        # the connection stays and the answer says the sync is still to come.
+        pulled: dict | None = None
+        note = ""
+        # ⚠️ READ THE ID NOW, WHILE THE OBJECT IS STILL LOADED.
+        #
+        # `session.rollback()` EXPIRES every ORM object attached to the
+        # session. Touching `me.id` afterwards fires a lazy load — inside a
+        # broken transaction — and raises MissingGreenlet, turning a handled
+        # Square outage into a 500. It took three attempts to find, because
+        # the traceback points at the logging line, not at the rollback.
+        my_id = str(me.id)
+        try:
+            # ⚠️ `asyncio.timeout`, NOT `asyncio.wait_for`.
+            #
+            # wait_for runs the coroutine in a NEW TASK, and the SQLAlchemy
+            # async session cannot cross that boundary — it blew up with
+            # "MissingGreenlet: greenlet_spawn has not been called" the first
+            # time this ran against a real Square key. `timeout` is a context
+            # manager and spawns nothing.
+            async with asyncio.timeout(SYNC_ON_CONNECT_TIMEOUT_SECONDS):
+                result = await sync_restaurant(session, restaurant_id=uuid.UUID(my_id))
+            await session.commit()
+            pulled = {
+                "items": result.items_upserted,
+                "orders": result.orders_inserted,
+                "days_of_usage": result.usage_rows,
+            }
+            note = (
+                f" Pulled {result.items_upserted} dishes and "
+                f"{result.orders_inserted} sales."
+                if result.orders_inserted
+                else (
+                    f" Pulled {result.items_upserted} dishes, but no sales yet — "
+                    "Square cannot backdate, so a new account starts empty."
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 - see the note above
+            # ⚠️ NAME THE CLASS, DO NOT str() IT. Formatting a SQLAlchemy
+            # error can itself touch the connection, and doing that while
+            # handling a failed transaction raised MissingGreenlet — turning
+            # a handled problem into a 500. Caught live on 2 Aug.
+            kind = type(exc).__name__
+            with contextlib.suppress(Exception):
+                # Already failing — a rollback that also fails must not mask it.
+                await session.rollback()
+            log.exception(
+                "onboarding.sync_on_connect_failed",
+                restaurant_id=my_id,
+                error_type=kind,
+            )
+            note = " Your till is connected; we could not read it just yet."
+
         return ConnectPosResponse(
             connected=True,
             provider="square",
-            detail="Square connected. Your sales will sync from here.",
+            detail=f"Square connected.{note}",
+            pulled=pulled,
         )
 
     # --- sample -----------------------------------------------------------

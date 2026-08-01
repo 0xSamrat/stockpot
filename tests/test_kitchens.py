@@ -520,6 +520,33 @@ async def test_the_payment_email_belongs_to_the_kitchen_not_the_settings(
     assert b.owner_email == "bob@example.com"
 
 
+async def test_a_broken_square_does_not_cost_you_the_connection(
+    signed_up, client, monkeypatch
+):
+    """Connecting used to save the token and pull nothing, so a real till gave
+    you an empty kitchen. It pulls now — but a slow or broken Square must not
+    throw away the token you just pasted."""
+
+    async def boom(*_a, **_k):
+        raise RuntimeError("square is down")
+
+    monkeypatch.setattr("app.api.onboarding.sync_restaurant", boom)
+
+    res = await client.post(
+        "/onboarding/pos",
+        json={"provider": "square", "access_token": "tok", "account_id": "acc"},
+        headers=signed_up["headers"],
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["connected"] is True, "the token must survive a failed pull"
+    assert body["pulled"] is None, "and it must not claim data arrived"
+
+    # The gate is passed on the CONNECTION, so setup can carry on.
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    assert next(s for s in state["steps"] if s["step"] == 1)["done"] is True
+
+
 async def test_connecting_square_without_a_token_is_refused(signed_up, client):
     res = await client.post(
         "/onboarding/pos", json={"provider": "square"}, headers=signed_up["headers"]
