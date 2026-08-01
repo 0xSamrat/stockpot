@@ -82,7 +82,14 @@ def check_timing(ctx: AgentContext) -> str:
 
 
 def check_price(ctx: AgentContext) -> str:
-    """Is the calculated price good value against the reference?"""
+    """Is the calculated price good value — FROM OUR SIDE of the trade?
+
+    ⚠️ THE SAME NUMBER MEANS OPPOSITE THINGS EITHER WAY ROUND. Below the
+    reference is a bargain when buying and selling yourself short when
+    selling. Found live: a seller refused a perfectly good sale because this
+    told it "below the reference — good value", which it correctly read as a
+    reason not to sell.
+    """
     proposed, reference = ctx.proposed_bid_minor, ctx.reference_price_minor
     if proposed is None:
         return "No price has been calculated for this lot, so we cannot trade."
@@ -91,15 +98,29 @@ def check_price(ctx: AgentContext) -> str:
             f"The calculated price is {_money(proposed, ctx.currency)}. There "
             "is no reference price to compare it against."
         )
-    gap = (reference - proposed) / reference * 100
-    verdict = (
-        f"That is {abs(gap):.0f}% BELOW the reference — good value."
-        if proposed < reference
-        else f"That is {abs(gap):.0f}% above the reference — not a bargain."
-    )
+
+    buying = ctx.kind == "SURPLUS"
+    gap = abs(reference - proposed) / reference * 100
+    below = proposed < reference
+
+    if buying:
+        verdict = (
+            f"We would pay {gap:.0f}% BELOW the going rate — good value for us."
+            if below
+            else f"We would pay {gap:.0f}% above the going rate — not a bargain."
+        )
+    else:
+        verdict = (
+            f"We would be paid {gap:.0f}% below the going rate — a little "
+            "under, but this is surplus we would otherwise waste."
+            if below
+            else f"We would be paid {gap:.0f}% ABOVE the going rate — a good "
+            "price for us."
+        )
+
     return (
         f"The calculated price is {_money(proposed, ctx.currency)} against a "
-        f"reference of {_money(reference, ctx.currency)}. {verdict}"
+        f"market reference of {_money(reference, ctx.currency)}. {verdict}"
     )
 
 

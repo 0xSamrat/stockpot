@@ -122,10 +122,30 @@ def test_check_supply_says_so_when_we_are_buying():
     assert "not at risk" in check_supply(ctx(kind="SURPLUS"))
 
 
-def test_check_price_compares_against_the_reference():
-    answer = check_price(ctx())
-    assert "BELOW the reference" in answer
-    assert "₹2,673.44" in answer
+def test_check_price_reads_the_same_number_differently_on_each_side():
+    """FOUND LIVE. Below the reference is a bargain when buying and selling
+    yourself short when selling. A seller refused a perfectly good sale
+    because this said "good value", which it correctly read as a reason not
+    to sell."""
+    buying = check_price(ctx(kind="SURPLUS"))
+    selling = check_price(ctx(kind="SHORTAGE"))
+
+    assert "₹2,673.44" in buying
+    assert "good value for us" in buying
+    assert "We would pay" in buying
+
+    assert "We would be paid" in selling
+    assert "good value for us" not in selling
+    # Selling below the reference is framed as the trade it is, not a warning.
+    assert "otherwise waste" in selling
+
+
+def test_check_price_says_when_a_seller_is_getting_a_good_price():
+    answer = check_price(
+        ctx(kind="SHORTAGE", proposed_bid_minor=400_000, reference_price_minor=313_600)
+    )
+    assert "ABOVE the going rate" in answer
+    assert "good price for us" in answer
 
 
 def test_check_timing_handles_an_item_we_do_not_cook_with():

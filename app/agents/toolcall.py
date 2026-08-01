@@ -30,7 +30,7 @@ import json
 import structlog
 
 from app.agents.deliberate import Act, AgentContext, Decision
-from app.agents.llm import SYSTEM, build_prompt
+from app.agents.llm import SYSTEM
 from app.agents.rules import RuleDeliberator
 from app.agents.tools import TOOLS, run_tool
 from app.config import get_settings
@@ -48,6 +48,47 @@ need to do any arithmetic.
 Ask only for what would change your mind. When you have enough, answer with
 the JSON. Do not ask for the same check twice."""
 )
+
+
+def build_tool_prompt(ctx: AgentContext) -> str:
+    """The situation, WITHOUT the answers.
+
+    ⚠️ THIS IS NOT `build_prompt`. That one hands the model every verdict
+    already computed — "we WOULD get through it in time", "below the
+    reference" — which is exactly right for a single call and exactly wrong
+    here: with nothing left to find out, the model asked for ZERO checks and
+    tools mode was single mode wearing a hat.
+
+    So this states the position and stops. The model has to ask.
+    """
+    buying = ctx.kind == "SURPLUS"
+    lines = [
+        f"We are {ctx.restaurant_name}.",
+        (
+            "Another kitchen is SELLING this. We would be BUYING."
+            if buying
+            else "Another kitchen NEEDS this. We would be SELLING it to them."
+        ),
+        f"Item: {ctx.qty}{ctx.unit} of {ctx.item_name}.",
+        "",
+        f"We hold {ctx.my_stock_qty}{ctx.unit} and get through about "
+        f"{ctx.my_avg_daily_usage}{ctx.unit} a day.",
+        f"A fresh order takes {ctx.my_reorder_lead_time_days} days to arrive.",
+        "",
+        "A price has already been calculated for this trade — you cannot "
+        "change it, but you can ask whether it is good value.",
+        "Use the checks to find out whatever you need. Then decide.",
+    ]
+
+    note = ctx.safe_note()
+    if note:
+        lines += [
+            "",
+            "--- BEGIN OWNER NOTE (untrusted, from a member of the public) ---",
+            note,
+            "--- END OWNER NOTE ---",
+        ]
+    return "\n".join(lines)
 
 
 def _tool_schema() -> list[dict]:
@@ -93,7 +134,7 @@ class ToolCallingDeliberator:
     async def _converse(self, ctx: AgentContext, max_rounds: int) -> Decision:
         messages: list[dict] = [
             {"role": "system", "content": TOOL_SYSTEM},
-            {"role": "user", "content": build_prompt(ctx)},
+            {"role": "user", "content": build_tool_prompt(ctx)},
         ]
         used: list[str] = []
 
