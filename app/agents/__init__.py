@@ -59,7 +59,13 @@ def build_deliberator():
         log.info("agents.deliberator", kind="rules", reason="no OPENAI_API_KEY")
         return RuleDeliberator()
 
-    from app.agents.llm import OpenAIDeliberator
+    if settings.agent_mode == "rules":
+        log.info("agents.deliberator", kind="rules", reason="AGENT_MODE=rules")
+        return RuleDeliberator()
+
+    # ⚠️ IMPORTED HERE, NOT AT MODULE SCOPE. The rules path must never pay for
+    # a dependency it does not use, and a test asserts that with no key
+    # neither langchain nor langsmith is imported at all.
     from app.clients.openai import OpenAIClient
 
     try:
@@ -67,6 +73,14 @@ def build_deliberator():
     except Exception:  # noqa: BLE001 - a bad key must not stop the market
         log.exception("agents.deliberator_failed", falling_back="rules")
         return RuleDeliberator()
+
+    if settings.agent_mode == "tools":
+        from app.agents.toolcall import ToolCallingDeliberator
+
+        log.info("agents.deliberator", kind="openai-tools", model=client.model)
+        return ToolCallingDeliberator(client)
+
+    from app.agents.llm import OpenAIDeliberator
 
     log.info("agents.deliberator", kind="openai", model=client.model)
     return OpenAIDeliberator(client)

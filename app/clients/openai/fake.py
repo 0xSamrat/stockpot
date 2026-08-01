@@ -46,3 +46,56 @@ class FakeLLMClient:
 
     async def aclose(self) -> None:
         return None
+
+
+class FakeToolCallingClient:
+    """A model that asks scripted questions, then answers.
+
+    `script` is a list of turns. A turn is either a list of tool NAMES to call,
+    or a dict which becomes the final answer. Deterministic, so a test can
+    assert exactly which checks were consulted.
+    """
+
+    def __init__(self, script: list, *, model: str = "fake-tools") -> None:
+        self._script = list(script)
+        self._model = model
+        self.turns: list[list[dict]] = []
+        self.forced: list[bool] = []
+
+    @property
+    def provider(self) -> str:
+        return "fake-llm"
+
+    @property
+    def model(self) -> str:
+        return self._model
+
+    async def chat(
+        self, *, messages: list[dict], tools: list[dict], force_answer: bool = False
+    ) -> dict:
+        import json as _json
+
+        self.turns.append(list(messages))
+        self.forced.append(force_answer)
+
+        if not self._script:
+            raise AssertionError("the fake ran out of script")
+        step = self._script.pop(0)
+
+        if isinstance(step, dict):
+            return {"content": _json.dumps(step), "tool_calls": None}
+
+        return {
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": f"call_{i}",
+                    "type": "function",
+                    "function": {"name": name, "arguments": "{}"},
+                }
+                for i, name in enumerate(step)
+            ],
+        }
+
+    async def aclose(self) -> None:
+        return None

@@ -181,6 +181,26 @@ class Settings(BaseSettings):
     openai_api_key: str | None = None
     openai_model: str = "gpt-4o-mini"
 
+    # ---- how the agents think -------------------------------------------
+    #
+    #   rules   arithmetic only. No key, no network, no cost.
+    #   single  one model call. ~2s a kitchen.
+    #   tools   the model asks checks first. ~5s a kitchen, and VISIBLE —
+    #           the trace shows "checked timing -> checked price -> decided".
+    #
+    # ⚠️ `single` IS THE DEFAULT ON PURPOSE. Across five kitchens `tools`
+    # costs roughly 25 seconds of silence while a judge watches. Turn it on
+    # deliberately, for a recording, having watched it — never by accident.
+    #
+    # With no OPENAI_API_KEY this is ignored and `rules` is used regardless.
+    agent_mode: Literal["rules", "single", "tools"] = "single"
+
+    # The whole tool conversation, not one call.
+    agent_tool_timeout_seconds: float = 12.0
+    # A hard stop for a model that keeps asking questions. On the last round
+    # the tools are taken away so it has to answer.
+    agent_max_tool_rounds: int = 3
+
     # --- LangSmith (P5-04) ---
     langsmith_api_key: str | None = None
     langsmith_project: str = "stockpot"

@@ -107,5 +107,47 @@ class OpenAIClient:
             model=self._model,
         )
 
+    async def chat(
+        self, *, messages: list[dict], tools: list[dict], force_answer: bool = False
+    ) -> dict:
+        """One turn of a tool-calling conversation.
+
+        Returns `{"content": str|None, "tool_calls": list|None}` — the same
+        shape whichever way the model replies, so the caller does not have to
+        care.
+
+        `force_answer` takes the tools away, which is the only reliable way to
+        stop a model that enjoys asking questions. With tools present and
+        `tool_choice: none` some models still emit an empty turn.
+        """
+        body: dict = {
+            "model": self._model,
+            "messages": messages,
+            "temperature": 0.4,
+            "max_tokens": 320,
+        }
+        if force_answer:
+            body["response_format"] = {"type": "json_object"}
+        else:
+            body["tools"] = tools
+            body["tool_choice"] = "auto"
+
+        try:
+            r = await self._client.post("/chat/completions", json=body)
+        except httpx.HTTPError as exc:
+            raise LLMError(f"openai unreachable: {exc}") from exc
+        if r.status_code >= 400:
+            raise LLMError(f"openai {r.status_code}: {r.text[:300]}")
+
+        try:
+            message = r.json()["choices"][0]["message"]
+        except (KeyError, IndexError, ValueError) as exc:
+            raise LLMError(f"openai returned something unparseable: {exc}") from exc
+
+        return {
+            "content": message.get("content"),
+            "tool_calls": message.get("tool_calls"),
+        }
+
     async def aclose(self) -> None:
         await self._client.aclose()
