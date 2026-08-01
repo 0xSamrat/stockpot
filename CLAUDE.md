@@ -59,10 +59,10 @@ Read `docs/03-PLAN.md` to find the current task.
 ## TIER 2: WORKFLOW
 
 - One git branch per task ID: `git checkout -b task/P4-02`. **I** create the
-  branch and **I** commit — see TIER 1 rule 8.
+  branch; **you** commit onto it — see TIER 1 rule 8.
 - Update `docs/03-PLAN.md` — tick the checkbox — the moment a task's
-  acceptance test passes, and tell me it is ready to commit alongside the
-  code. Tick the box; do not commit it.
+  acceptance test passes, and commit the tick in the same commit as the
+  code it describes.
 - TDD where the logic is non-obvious (brain, exchange, settlement):
   write the test, run it, confirm it FAILS, commit the failing test,
   then implement until green.
