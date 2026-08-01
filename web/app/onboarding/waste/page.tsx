@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { api, money, type Waste } from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
+import NextStep from "../NextStep";
 
 export const metadata = { title: "Stockpot — what you throw away" };
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export default async function WastePage({
 
   // THEIR waste, not the shared demo kitchen's. `allowUnfinished` because
   // this is a setup screen — it has to work before setup is finished.
-  const { user } = await requireKitchen({ allowUnfinished: true });
+  const { user, state } = await requireKitchen({ allowUnfinished: true });
 
   let waste: Waste;
   try {
@@ -181,12 +182,7 @@ export default async function WastePage({
         )}
       </section>
 
-      <Link
-        href="/market"
-        className="mt-8 inline-block rounded-lg bg-link px-5 py-3 font-semibold text-bg hover:opacity-90"
-      >
-        See who is trading near you
-      </Link>
+      <NextStep after={2} state={state} />
     </div>
   );
 }

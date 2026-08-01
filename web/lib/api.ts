@@ -160,14 +160,26 @@ export type Waste = {
 export type OnboardingStep = {
   step: number;
   name: string;
+  /**
+   * `task` — the owner does it, and a tick means they did.
+   * `fact` — simply true. Stated, never ticked.
+   *
+   * Steps 4 and 6 used to report `done: true` unconditionally, so a brand new
+   * kitchen opened on green ticks against things nobody had touched.
+   */
+  kind: "task" | "fact";
   done: boolean;
   gate: boolean;
+  /** Written for the OWNER. Never an API endpoint. */
   detail: string | null;
 };
 
 export type OnboardingState = {
   restaurant: string;
   shadow_mode: boolean;
+  /** The raw figure, so a screen that changes it need not parse "₹1,000.00". */
+  auto_threshold_minor: number;
+  currency: string;
   steps: OnboardingStep[];
   blocked: string[];
 };
