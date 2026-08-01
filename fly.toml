@@ -1,0 +1,50 @@
+# Fly.io — the Stockpot API.
+#
+# Postgres comes from Supabase, Redis from Upstash. Neither lives here; this
+# app is stateless apart from the two in-memory caches noted in the Dockerfile.
+
+app = "stockpot-api"
+primary_region = "bom"   # Mumbai — the demo, the judge and the phone are all in India
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8000"
+  ENV = "production"
+  CURRENCY = "INR"
+  # ⚠️ Off in production. DEMO_MODE serves every kitchen's API key to the
+  # browser so one screen can play both sides of a handover.
+  DEMO_MODE = "false"
+  # ⚠️ Unset means a phone that texts with no linking code binds to NOTHING.
+  # Setting it would bind strangers to one named kitchen.
+  # LINQ_DEFAULT_RESTAURANT is deliberately absent.
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  # ⚠️ NEVER ZERO. The scheduler and brain run inside this process — auctions
+  # close on a timer wheel and agents bid on a tick. A machine stopped to save
+  # money is a market that silently stops trading.
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "connections"
+    # SSE holds a connection open per browser, so the ceiling is browsers
+    # watching, not requests per second.
+    hard_limit = 200
+    soft_limit = 150
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+[checks.health]
+  type = "http"
+  port = 8000
+  path = "/health"
+  interval = "15s"
+  timeout = "4s"
+  grace_period = "20s"

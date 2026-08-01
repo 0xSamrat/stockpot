@@ -1,0 +1,20 @@
+# Never ship secrets or local state into an image.
+.env
+.env.*
+!.env.example
+ngrok.yml
+seeds/*.local.json
+web/
+.venv/
+.git/
+.github/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+docs/
+*.md
+!README.md
