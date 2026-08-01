@@ -543,6 +543,35 @@ Tracing is off unless `LANGSMITH_API_KEY` is set, and it is never
 load-bearing: a LangSmith outage costs a trace, never a trade. Verified with a
 real bad key — LangSmith returned 403 and the decision proceeded.
 
+## ⚠️ The service key is the most dangerous value in the deploy
+
+Whoever holds `SERVICE_KEY` can name any Supabase user id and act as that
+account's kitchen. It is what lets the website say "this request belongs to
+the person I just verified", and it is server-to-server only — never
+`NEXT_PUBLIC_`, never in a browser, never in a commit.
+
+What limits the damage if it leaks: it can only reach kitchens that have an
+owner. All six demo kitchens have `auth_user_id` NULL and are unreachable
+through this path by construction, so a leak cannot touch the demo. Rotating
+it is one `fly secrets set` plus one Vercel variable, with no data migration.
+
+Why not verify the Supabase JWT in FastAPI instead: it needs a JWT library,
+and adding a dependency the night before the demo is the larger risk. Next.js
+already verifies with `getUser()`, which checks with Supabase rather than
+trusting the cookie. If this project continues past the hackathon, verifying
+the token in the API is the right next step.
+
+## ⚠️ Sample sales are labelled, and must stay labelled
+
+A new signup can start with generated sales so the app is not empty. Every row
+carries `source: "generated"` and the connection is recorded as provider
+`fake`, so `GET /data-sources` keeps counting real Square sales separately.
+The waste number built from it still says `basis: "estimate"`.
+
+If anyone ever makes this data look real — dropping the label, or recording it
+as a Square connection — the write-up's claim about what is real stops being
+true. That is the one thing this project must not do.
+
 ## What we did NOT use
 
 **LangGraph.** It would have meant rewriting `app/agents/runner.py` as a graph

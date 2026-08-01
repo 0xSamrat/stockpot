@@ -352,9 +352,22 @@ bugs do.**
       *Done:* every decision including refusals. The refusals are the
       interesting ones — "selling this would leave us 3.2 days of cover and a
       replacement takes 3 days".
-- [ ] **P10-04** Onboarding order fixed: connect POS → **show waste
+- [x] **P10-04** Onboarding order fixed: connect POS → **show waste
       number** → then ask for the card. *Accept:* first screen after
       connect shows money, not a form.
+      *Done:* `/onboarding` checklist and `/onboarding/pos`. Step 1 is the
+      only gate; step 2 is the waste number, and no card is asked for at all.
+      Connecting with sample sales produces a real figure from real
+      arithmetic — `About ₹18,012.95 went in the bin over 45 days` — on the
+      screen straight after connect.
+- [x] **P10-07** *(added)* **A kitchen per account.** The website held one
+      API key and used it for every visitor, so every signed-in person was
+      the same kitchen — a new user saw the demo kitchen's stock and money.
+      *Accept:* two signups get two different kitchens, the six seeded ones
+      stay unowned and untouched, and `/judge` still works signed out.
+      *Done:* `restaurants.auth_user_id`, `POST /kitchens` (idempotent),
+      a service path in `app/api/auth.py`, and `requireKitchen()` in
+      `web/lib/session.ts`. 22 tests in `tests/test_kitchens.py`.
 - [x] **P10-05** *(added)* **The handover screen** — `/handover`. Beat 4 was
       built and tested but had no button; this is the button.
       *Accept:* a won trade can be driven end to end from the screen, with the
