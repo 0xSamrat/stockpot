@@ -1,4 +1,4 @@
-.PHONY: demo reset check up down logs migrate revision dev worker brain scheduler test adversarial seed lint fmt psql redis-cli square square-menu square-sales square-connect sync tunnel linq-webhook linq-status web web-build web-install
+.PHONY: demo reset check up down logs migrate revision dev worker brain scheduler test adversarial seed lint fmt psql redis-cli square square-menu square-sales square-connect sync tunnel linq-webhook linq-status web web-build web-install env-dev env-prod env-which
 
 # ============================================================
 #  make demo   ONE command. Everything. Use this on the day.
@@ -112,3 +112,19 @@ web-build:     ## production build — run this before deploying
 
 web-install:   ## first-time setup
 	cd web && npm install
+
+# --- which environment am I pointed at? -----------------------------------
+#
+# `.env` is the file the app reads. These copy one of the two real configs
+# into place, so there is never ambiguity about which is live.
+
+env-dev:       ## point at local Postgres + Redis (needs `make up`)
+	@test -f .env.dev || { echo "  no .env.dev — cp .env.dev.example .env.dev and fill it in"; exit 1; }
+	@cp .env.dev .env && echo "  .env <- .env.dev   (local)"
+
+env-prod:      ## point at Supabase + Upstash
+	@test -f .env.prod || { echo "  no .env.prod — cp .env.prod.example .env.prod and fill it in"; exit 1; }
+	@cp .env.prod .env && echo "  .env <- .env.prod  (cloud)"
+
+env-which:     ## which datastores is .env pointing at right now?
+	@uv run python -c "from app.config import get_settings as g, describe_dsn as d; s=g(); print('  env     ', s.env); print('  database', d(s.database_url)); print('  redis   ', d(s.redis_url))"

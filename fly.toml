@@ -11,7 +11,7 @@ primary_region = "bom"   # Mumbai — the demo, the judge and the phone are all 
 
 [env]
   PORT = "8000"
-  ENV = "production"
+  ENV = "prod"
   CURRENCY = "INR"
   # ⚠️ Off in production. DEMO_MODE serves every kitchen's API key to the
   # browser so one screen can play both sides of a handover.

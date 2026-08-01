@@ -12,6 +12,8 @@ Two rules here:
 
 from __future__ import annotations
 
+import os
+import re
 from functools import lru_cache
 from typing import Literal
 
@@ -31,8 +33,19 @@ INTEGRATION_REQUIREMENTS: dict[str, tuple[str, ...]] = {
 
 
 class Settings(BaseSettings):
+    # ⚠️ ONE FILE, CHOSEN BY `STOCKPOT_ENV`.
+    #
+    # `.env` is what the app reads. `.env.dev` and `.env.prod` are the two
+    # real configurations you keep side by side; `make env-dev` / `make
+    # env-prod` copy one into place. Setting STOCKPOT_ENV overrides that, so
+    # a one-off run can point somewhere else without editing anything.
+    #
+    # In ACTUAL production there is no file at all — Fly injects secrets as
+    # environment variables and Vercel does the same for the web app. Real
+    # environment variables always beat the file, which is exactly what you
+    # want when a container starts.
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=os.getenv("STOCKPOT_ENV_FILE", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
@@ -174,3 +187,24 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()  # type: ignore[call-arg]  # values come from env/.env
+
+
+def describe_dsn(dsn: str | None) -> str:
+    """A connection string with the password removed, for logs and banners.
+
+    NEVER log a raw DSN. It carries the database password, and application
+    logs are the least private place in a system — they get pasted into
+    tickets, screenshots and chat windows.
+    """
+    if not dsn:
+        return "(unset)"
+    cleaned = re.sub(r"://([^:/@]+):[^@]*@", r"://\1:***@", dsn)
+    host = re.search(r"@([^/?]+)", cleaned)
+    where = host.group(1) if host else cleaned
+    if "supabase" in where:
+        return f"Supabase ({where})"
+    if "upstash" in where:
+        return f"Upstash ({where})"
+    if "localhost" in where or "127.0.0.1" in where:
+        return f"local ({where})"
+    return where

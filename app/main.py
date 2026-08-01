@@ -33,7 +33,7 @@ from app.api import (
 )
 from app.api.events import broadcaster
 from app.bus import make_redis
-from app.config import get_settings
+from app.config import describe_dsn, get_settings
 from app.db import get_engine
 from app.logging import configure_logging, request_id_middleware
 from app.workers import brain, scheduler
@@ -48,6 +48,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # Say out loud what is on and what is off. A silently disabled integration
     # is how you reach hour 30 believing something works.
+    # SAY WHICH DATABASE. The single most confusing thing about having a
+    # local Postgres and a cloud one is not knowing which is live — a seed
+    # that "did nothing" usually went to the other one.
+    log.info(
+        "app.datastores",
+        database=describe_dsn(settings.database_url),
+        redis=describe_dsn(settings.redis_url),
+    )
     log.info(
         "app.starting",
         env=settings.env,

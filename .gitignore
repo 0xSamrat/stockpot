@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+!.env.dev.example
+!.env.prod.example
 *.pem
 *.key
 # Per-restaurant POS tokens. `*.local.*` is the convention for anything that
