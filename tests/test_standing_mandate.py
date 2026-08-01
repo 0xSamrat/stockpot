@@ -236,6 +236,43 @@ async def test_the_state_endpoint_never_calls_prava(signed_up, client, monkeypat
     assert res.status_code == 200
 
 
+async def test_going_live_never_requires_a_card(signed_up, client, db_session):
+    """THE trap in moving the card onto the go-live screen.
+
+    Two reasons it must stay optional, and both are real:
+
+      1. the authorisation dies in about two hours, so requiring it would
+         lock a kitchen out of its own app by tea time
+      2. a kitchen that only SELLS never needs a card at all — the money
+         comes to them
+
+    Going live needs a counted shelf. It must never need a card.
+    """
+    from app.models import Item, StockSnapshot
+
+    rid = uuid.UUID(signed_up["body"]["restaurant_id"])
+    item = Item(restaurant_id=rid, sku="paneer", name="Paneer", unit="kg")
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        StockSnapshot(restaurant_id=rid, item_id=item.id, qty=10, source="counted")
+    )
+    await db_session.flush()
+
+    # No card, no payment email — and it still goes live.
+    res = await client.post(
+        "/onboarding/shadow-mode",
+        json={"watching": False},
+        headers=signed_up["headers"],
+    )
+    assert res.status_code == 200, res.text
+
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    assert state["shadow_mode"] is False
+    card = next(s for s in state["steps"] if s["step"] == 8)
+    assert card["done"] is False, "went live with no card, exactly as intended"
+
+
 async def test_the_card_step_is_never_a_gate(signed_up, client):
     """An authorisation that reliably lapses must never block setup."""
     state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()

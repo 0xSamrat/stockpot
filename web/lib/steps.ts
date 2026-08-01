@@ -53,22 +53,30 @@ export const TASKS: Task[] = [
     after: "A text arrives when a trade is too big to go through on its own.",
   },
   {
-    step: 8,
-    href: "/onboarding/payment",
-    action: "Add it",
-    after:
-      "When you win a trade, the request to pay goes to you rather than nowhere.",
-    // Optional because nothing is charged until food is delivered, and the
-    // deployment-wide address covers it until a kitchen sets its own.
-    optional: true,
-  },
-  {
     step: 4,
     href: "/onboarding/go-live",
-    action: "Go live",
+    action: "Start trading",
     after: "Your agent starts bidding for real. You can switch it back anytime.",
   },
 ];
+
+/**
+ * ⚠️ PAYMENT (step 8) IS NOT IN THE WALK-THROUGH, AND THAT IS THE CHANGE.
+ *
+ * It used to be its own step, which asked for a card BEFORE anyone had agreed
+ * to trade at all — payment details demanded ahead of any reason to give them.
+ *
+ * It now lives on the go-live screen, where it explains itself: you are about
+ * to let this spend real money, so here is how the money works. The timing is
+ * also simply better — a card approval dies in about two hours, so one taken
+ * at go-live is far likelier to still be good when the first trade lands.
+ *
+ * It stays reachable from the hub for editing later, and it NEVER blocks going
+ * live: the approval lapses too fast to gate on, and a kitchen that only sells
+ * has no use for a card at all.
+ */
+export const PAYMENT_STEP = 8;
+export const PAYMENT_HREF = "/onboarding/payment";
 
 /** The task a person should do next — the first one not done. */
 export function nextTask(steps: OnboardingStep[]): Task | null {

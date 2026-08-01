@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { api, money, type OnboardingStep, type Waste } from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
-import { nextTask, progress, TASKS } from "@/lib/steps";
+import { nextTask, PAYMENT_HREF, PAYMENT_STEP, progress, TASKS } from "@/lib/steps";
 
 export const metadata = { title: "Stockpot — set up your kitchen" };
 export const dynamic = "force-dynamic";
@@ -43,6 +43,7 @@ export default async function OnboardingPage() {
   }).catch(() => null);
 
   const facts = state.steps.filter((s) => s.kind === "fact");
+  const payment = state.steps.find((s) => s.step === PAYMENT_STEP);
 
   return (
     <div className="mx-auto max-w-2xl px-6 py-12">
@@ -234,8 +235,12 @@ export default async function OnboardingPage() {
         )}
       </section>
 
-      {/* Facts. True, but nobody's to-do — so no ticks and no buttons that
-          imply work. */}
+      {/* Facts and settings. Nobody's to-do, so no ticks and no buttons that
+          imply work — but the ones you can change say so.
+
+          ⚠️ PAYMENT LIVES HERE NOW, not in the walk-through. It is offered on
+          the go-live screen where it explains itself; this is where you come
+          back to change it. */}
       <section className="mt-8">
         <h2 className="text-xs font-medium uppercase tracking-wide text-dim">
           Already handled for you
@@ -255,6 +260,23 @@ export default async function OnboardingPage() {
               )}
             </div>
           ))}
+
+          {payment && (
+            <div className="flex items-baseline gap-4 px-5 py-3">
+              <dt className="w-36 shrink-0 text-sm">How you pay</dt>
+              <dd className="flex-1 text-sm text-dim">
+                {payment.done
+                  ? payment.detail
+                  : "Only needed if you buy. Selling needs no card."}
+              </dd>
+              <Link
+                href={PAYMENT_HREF}
+                className="shrink-0 text-sm text-link underline"
+              >
+                {payment.done ? "change" : "set up"}
+              </Link>
+            </div>
+          )}
         </dl>
       </section>
 

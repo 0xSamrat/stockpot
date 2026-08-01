@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-type Status = {
+export type Status = {
   authorised: boolean;
   unknown?: boolean;
   live: boolean;

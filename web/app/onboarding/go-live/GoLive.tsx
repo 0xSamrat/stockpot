@@ -3,19 +3,36 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-/*
-  Step 4. Turning shadow mode off.
+import AuthoriseCard, { type Status } from "../payment/AuthoriseCard";
+import PaymentEmail from "../payment/PaymentEmail";
 
-  ⚠️ THE API REFUSES THIS WITHOUT A STOCK COUNT, and it is right to — trading
-  on guessed stock spends real money on a guess. So the page says so BEFORE
-  the button, rather than letting someone click and collect a 409.
+/*
+  Step 4 — the last one, and the only one that is about money.
+
+  ⚠️ THE CARD IS OFFERED HERE BUT NEVER REQUIRED. Two reasons, both real:
+
+    1. a card approval dies in about two hours, so requiring one would lock a
+       kitchen out of its own app by tea time
+    2. a kitchen that only SELLS never needs a card — the money comes to them
+
+  So the screen offers a genuine choice: start trading, or keep watching.
+  "Keep watching" is a real answer, not a delay, and needs no payment details
+  at all — a watching agent never buys anything.
 */
 export default function GoLive({
   live,
   stockCounted,
+  email,
+  mandate,
+  limitMinor,
+  currency,
 }: {
   live: boolean;
   stockCounted: boolean;
+  email: string | null;
+  mandate: Status;
+  limitMinor: number;
+  currency: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -56,12 +73,26 @@ export default function GoLive({
             spending limit.
           </p>
         </div>
+
+        <section className="mt-6">
+          <h2 className="text-xs font-medium uppercase tracking-wide text-dim">
+            How you pay
+          </h2>
+          <PaymentEmail current={email} />
+          <AuthoriseCard
+            initial={mandate}
+            limitMinor={limitMinor}
+            currency={currency}
+            hasEmail={Boolean(email)}
+          />
+        </section>
+
         <button
           onClick={() => set(true)}
           disabled={busy}
-          className="mt-4 rounded border border-line px-4 py-2 text-sm disabled:opacity-40"
+          className="mt-6 rounded border border-line px-4 py-2 text-sm disabled:opacity-40"
         >
-          {busy ? "Switching…" : "Put it back to watching only"}
+          {busy ? "Switching…" : "Go back to watching only"}
         </button>
         {error && (
           <p className="mt-4 rounded border border-stop/40 bg-stop/10 px-4 py-3 text-sm text-stop">
@@ -89,13 +120,57 @@ export default function GoLive({
           real money on a guess, so this stays switched off until then.
         </p>
       ) : (
-        <button
-          onClick={() => set(false)}
-          disabled={busy}
-          className="mt-5 rounded bg-link px-4 py-2 text-sm font-medium text-bg disabled:opacity-40"
-        >
-          {busy ? "Switching…" : "Let it trade for real"}
-        </button>
+        <>
+          <section className="mt-6">
+            <h2 className="font-medium">Before you do — how money works</h2>
+            <ul className="mt-2 space-y-1.5 text-sm text-dim">
+              <li>
+                • You are charged <span className="text-ink">only after food
+                arrives</span> and you have accepted it. Half turns up, you pay
+                for half.
+              </li>
+              <li>
+                • Anything over your spending limit{" "}
+                <span className="text-ink">asks you first</span>, by text.
+              </li>
+              <li>
+                • <span className="text-ink">Selling needs no card at all.</span>{" "}
+                If your kitchen only sells spare food, the money comes to you.
+              </li>
+            </ul>
+          </section>
+
+          {/* Optional, and it says so. Never a gate. */}
+          <section className="mt-6">
+            <h2 className="text-xs font-medium uppercase tracking-wide text-dim">
+              If you plan to buy (optional)
+            </h2>
+            <PaymentEmail current={email} />
+            <AuthoriseCard
+              initial={mandate}
+              limitMinor={limitMinor}
+              currency={currency}
+              hasEmail={Boolean(email)}
+            />
+          </section>
+
+          <div className="mt-8 flex flex-wrap items-center gap-4 border-t border-line pt-6">
+            <button
+              onClick={() => set(false)}
+              disabled={busy}
+              className="rounded bg-link px-5 py-2.5 font-medium text-bg disabled:opacity-40"
+            >
+              {busy ? "Switching…" : "Start trading for real"}
+            </button>
+            <a href="/market" className="text-sm text-link underline">
+              Keep watching for now
+            </a>
+          </div>
+          <p className="mt-3 text-sm text-dim">
+            Watching costs nothing and needs no card. You can switch either way
+            whenever you like.
+          </p>
+        </>
       )}
 
       {error && (
