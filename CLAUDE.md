@@ -7,6 +7,22 @@ Read `docs/03-PLAN.md` to find the current task.
 
 ## TIER 1: HARD RULES — check before every action
 
+0. **WRITE TO ME IN SIMPLE ENGLISH. ALWAYS. NO EXCEPTIONS.** Added 2 Aug
+   after I had to ask for a plain-English version over and over.
+
+   This is about the words you type to me, not the code or the comments.
+
+   - Short sentences. One idea each.
+   - Everyday words. "It broke" — not "the invariant was violated".
+   - Explain any technical word the first time you use it, or drop it.
+   - Say the answer first. Reasons after, only if I need them.
+   - No showing off. If a sentence sounds clever, rewrite it.
+
+   Rule of thumb: **could a smart friend who does not code follow it?**
+   If not, rewrite it before you send it.
+
+   This applies even when the thing itself is complicated. Especially then.
+
 1. **YOU MUST enter plan mode for any task touching 3+ files or any
    architectural decision.** Present the plan. Wait for approval. Do not
    start writing code before I say go.
