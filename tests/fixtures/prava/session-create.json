@@ -1,0 +1,48 @@
+{
+  "_comment": [
+    "REAL POST /v1/sessions response from the Prava sandbox, 2026-07-30. HTTP 201.",
+    "Rule 4: the adapter is built against this, not against their prose docs.",
+    "",
+    "Confirmed by this call:",
+    "  - currency INR is ACCEPTED, with merchant country_code_iso2 IN.",
+    "    The rupee/dollar worry (R4) is dead.",
+    "  - iframe_url is on PRAVA's domain (sandbox.collect.prava.space), so the",
+    "    passkey can be tested with no tunnel and no Allowed Domains entry.",
+    "    Allowed Domains only matters when we embed it in our own page (P0-08).",
+    "  - the session lives 15 minutes.",
+    "  - the JWT decodes to merchantId 'stockpot' and a generated customerId,",
+    "    so Prava created a merchant account for us implicitly."
+  ],
+  "request": {
+    "user_id": "stockpot-owner-judges-cafe",
+    "user_email": "samrat.mukherjee2022@gmail.com",
+    "total_amount": "1400.00",
+    "currency": "INR",
+    "description": "Stockpot: 15kg paneer from Cafe Alpha",
+    "purchase_context": [
+      {
+        "merchant_details": {
+          "name": "Stockpot",
+          "url": "https://stockpot.example.com",
+          "country_code_iso2": "IN",
+          "category_code": "5499"
+        },
+        "product_details": [
+          {
+            "description": "Paneer 15kg (surplus trade)",
+            "unit_price": "1400.00",
+            "quantity": 1
+          }
+        ],
+        "effective_until_minutes": 15
+      }
+    ]
+  },
+  "response_201": {
+    "session_id": "ses_01KYSMH6RTFTPWQ5TDJBGW99SW",
+    "session_token": "<JWT redacted \u2014 short-lived, 15 min>",
+    "expires_at": "2026-07-30T14:03:27.802Z",
+    "iframe_url": "https://sandbox.collect.prava.space?session=ses_01KYSMH6RTFTPWQ5TDJBGW99SW",
+    "order_id": "ord_01KYSMH6RTFTPWQ5TDJBGW99SX"
+  }
+}

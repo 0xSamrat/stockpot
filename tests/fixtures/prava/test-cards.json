@@ -1,0 +1,73 @@
+{
+  "_comment": [
+    "Prava SANDBOX test cards, supplied by Prava support on 2026-07-29.",
+    "Sandbox only — no real money moves, the card network runs in test mode.",
+    "Safe to commit: these are shared vendor test numbers, not credentials.",
+    "",
+    "There are five because one mandate is consumed per trade (R8 in",
+    "docs/05-RISKS.md) — a one-time mandate dies with its single charge and",
+    "the shortest recurring cycle is weekly. Five cards, five pre-authorised",
+    "mandates, five settleable trades in a demo run."
+  ],
+  "source": "Prava Discord support, 2026-07-29",
+  "environment": "sandbox",
+  "_otp_note": [
+    "NO OTP IS EVER SENT IN SANDBOX. The checkout page asks for a '6-digit OTP",
+    "sent to your phone/email' and nothing arrives — it is a fixed test value.",
+    "Prava docs (api-reference/test-cards): 'When card verification asks for an",
+    "OTP (the one-time code your bank would normally text you), enter: 456789'.",
+    "Cost us a blocked demo run on 30 Jul before we found it."
+  ],
+  "test_otp": "456789",
+  "cards": [
+    {
+      "number": "4622943123137789",
+      "cvv": "757",
+      "expiry": "12/27"
+    },
+    {
+      "number": "4622943123137797",
+      "cvv": "640",
+      "expiry": "12/27"
+    },
+    {
+      "number": "4622943123137805",
+      "cvv": "304",
+      "expiry": "12/27"
+    },
+    {
+      "number": "4622943123137847",
+      "cvv": "698",
+      "expiry": "12/27"
+    },
+    {
+      "number": "4622943123137854",
+      "cvv": "799",
+      "expiry": "12/27"
+    }
+  ],
+  "_passkey_accumulation_note": [
+    "PASSKEY_REG_FAILED after repeated testing is NOT a bug in your code.",
+    "Prava support, 30 Jul 2026: 'accumulating multiple passkeys for the same",
+    "test card on a single device can cause registration to fail with a",
+    "PASSKEY_REG_FAILED error. The sandbox uses real WebAuthn prompts, which can",
+    "run into device or network-token limits during repeated enrollments.'",
+    "",
+    "Two fixes:",
+    "  1. POST /v1/deleteCard {customer_id, card_id, reason} -- retires the",
+    "     network token and clears enrolment state.",
+    "     Wrapper: ./scripts/prava-reset-card.sh <customer_id> [card_id]",
+    "     customer_id is the user_id passed at session creation.",
+    "  2. Switch to a different test card from the list below.",
+    "",
+    "ALSO: use a FRESH user_id per test run. Same user_id + same card is what",
+    "accumulates. Burned ~1h on 30 Jul before support explained it."
+  ],
+  "card_rotation_order": [
+    "4622943123137789 (757) - USED 30 Jul, likely saturated",
+    "4622943123137797 (640) - next",
+    "4622943123137805 (304)",
+    "4622943123137847 (698)",
+    "4622943123137854 (799)"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "session_id": "ses_01KYSMV9EVXZYAB0RXWE6Y91NJ",
+  "order_id": "ord_01KYSMV9EVXZYAB0RXWE6Y91NK",
+  "status": "failed",
+  "transactions": [
+    {
+      "txn_id": "txn_01KYSMW8AY9G3XPHKQRMMAP46Q",
+      "status": "failed",
+      "line_items": [
+        {
+          "txn_ref_id": "tli_01KYSMW8B26A6DTGDD0WX25SZ8",
+          "merchant_name": "Stockpot",
+          "merchant_url": "https://stockpot.example.com",
+          "total_amount": "1400.00",
+          "status": "pending",
+          "token": null,
+          "dynamic_cvv": null,
+          "expiry_month": null,
+          "expiry_year": null,
+          "products": []
+        }
+      ],
+      "error": {
+        "code": "PASSKEY_REG_FAILED",
+        "message": "Request failed with status code 400"
+      }
+    }
+  ]
+}

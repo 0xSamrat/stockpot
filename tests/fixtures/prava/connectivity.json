@@ -1,0 +1,18 @@
+{
+  "_comment": [
+    "REAL recorded responses from the Prava sandbox, 2026-07-30.",
+    "Rule 4: the adapter is built against these, never against their prose docs.",
+    "Three of their documented facts were wrong when tested — see docs/05-RISKS.md."
+  ],
+  "base_url": "https://sandbox.api.prava.space",
+  "auth_header": "Authorization: Bearer sk_test_...",
+  "recorded": {
+    "GET /v1/mandates": {"mandates": []}
+    ,
+    "GET /v1/mandates with publishable key (WRONG key)": {"error": {"code": "AUTH_1001", "message": "Invalid API key"}}
+    ,
+    "GET /v1/mandates on api.prava.space (WRONG host)": {"error": {"code": "AUTH_1001", "message": "Invalid API key"}}
+    ,
+    "GET /v1/health (does NOT exist despite the skills doc)": {"message": "Route GET:/v1/health not found", "error": "Not Found", "statusCode": 404}
+  }
+}

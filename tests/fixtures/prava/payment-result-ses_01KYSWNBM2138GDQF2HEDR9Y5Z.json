@@ -1,0 +1,51 @@
+{
+  "session_id": "ses_01KYSWNBM2138GDQF2HEDR9Y5Z",
+  "order_id": "ord_01KYSWNBM2138GDQF2HEDR9Y60",
+  "status": "failed",
+  "transactions": [
+    {
+      "txn_id": "txn_01KYSX68WKJ3P3ZW17RPJ48K3A",
+      "status": "failed",
+      "line_items": [
+        {
+          "txn_ref_id": "tli_01KYSX68WV3Z16ZRZ2PKTG2T10",
+          "merchant_name": "Test Merchant",
+          "merchant_url": "https://prava.space",
+          "total_amount": "1400.00",
+          "status": "pending",
+          "token": null,
+          "dynamic_cvv": null,
+          "expiry_month": null,
+          "expiry_year": null,
+          "products": []
+        }
+      ],
+      "error": {
+        "code": "AUTH_NOT_SUPPORTED",
+        "message": "Unknown reason for failure in processing the request."
+      }
+    },
+    {
+      "txn_id": "txn_01KYSX4AS66E9XTV8JGCMNS71V",
+      "status": "failed",
+      "line_items": [
+        {
+          "txn_ref_id": "tli_01KYSX4ASBGWGC50YG631H2W9A",
+          "merchant_name": "Test Merchant",
+          "merchant_url": "https://prava.space",
+          "total_amount": "1400.00",
+          "status": "pending",
+          "token": null,
+          "dynamic_cvv": null,
+          "expiry_month": null,
+          "expiry_year": null,
+          "products": []
+        }
+      ],
+      "error": {
+        "code": "VIC_TRANSACTION_ERROR",
+        "message": "Request failed with status code 500"
+      }
+    }
+  ]
+}

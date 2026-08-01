@@ -1,0 +1,31 @@
+{
+  "_comment": [
+    "REAL POST /v1/mandates/{id}/charge response, 31 Jul 2026.",
+    "",
+    "TWO THINGS THAT WOULD HAVE BITTEN US:",
+    "1. A business decline is HTTP 200, not 4xx. Do not treat non-2xx as the",
+    "   only failure path.",
+    "2. errorCode/errorMessage are camelCase at the TOP level. The session",
+    "   endpoints nest them under 'error'. Two different conventions in one API.",
+    "",
+    "THE FINDING THAT CHANGES THE DEMO PLAN:",
+    "  'Transaction declined due to expired authorization'",
+    "  The mandate still reported status 'active' and chargeCount 0, but Visa",
+    "  refused ~2 hours after the passkey. Mandate lifetime (7 days) and",
+    "  AUTHORIZATION lifetime are different clocks. Do NOT pre-authorise the",
+    "  night before a demo and expect it to charge the next day."
+  ],
+  "http_status": 200,
+  "x_response_id": "364e6089-14c9-45d3-a48e-8dc401ea3eeb",
+  "response": {
+    "mandateId": "mdt_01KYSXBD688KTMRBHW1YEVMPKS",
+    "instructionId": "1-5C922B73F400daf62f58-12aa-c68f-99cf-1aadb7b70e01",
+    "transactionId": "txn_01KYT6GFM2QMEVA5J3QKMKT1AK",
+    "orderId": "ord_01KYT6GFM07N57FYFDTK1A6PR2",
+    "status": "failed",
+    "fetchStatus": "FAILURE",
+    "hasDynamicData": false,
+    "errorCode": "DECLINED",
+    "errorMessage": "Visa did not return COMPLETED (status DECLINED): Transaction declined due to expired authorization"
+  }
+}

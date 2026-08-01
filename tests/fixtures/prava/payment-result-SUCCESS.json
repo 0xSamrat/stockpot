@@ -1,0 +1,83 @@
+{
+  "_comment": [
+    "THE GOLDEN FIXTURE. A REAL successful Prava sandbox payment, 30 Jul 2026.",
+    "GET /v1/sessions/{id}/payment-result -> 200.",
+    "",
+    "This is the shape app/clients/prava/ is built against. CLAUDE.md rule 4:",
+    "never invent an API response \u2014 this is a recorded one.",
+    "",
+    "KEY LEARNINGS, all bought the hard way:",
+    "  1. status goes pending -> awaiting_result. 'awaiting_result' with",
+    "     line status 'credentials_generated' is SUCCESS: the card credential",
+    "     exists and the merchant should now charge it, then call report-status.",
+    "  2. DO NOT poll once and conclude. An intermediate read of this very",
+    "     session showed AUTH_NOT_SUPPORTED and VIC_TRANSACTION_ERROR; both",
+    "     resolved. The adapter MUST poll until a terminal state, not treat the",
+    "     first non-success as failure.",
+    "  3. A session can carry SEVERAL transactions \u2014 earlier failed attempts",
+    "     stay in the array. Read the LATEST successful one, do not assume",
+    "     transactions[0].",
+    "  4. token + dynamic_cvv + expiry_month + expiry_year arrive together on",
+    "     the line item, never separately."
+  ],
+  "session_id": "ses_01KYSWNBM2138GDQF2HEDR9Y5Z",
+  "recorded_at": "2026-07-30T16:22:00Z",
+  "currency": "INR",
+  "amount": "1400.00",
+  "card_last4": "7797",
+  "response_200": {
+    "session_id": "ses_01KYSWNBM2138GDQF2HEDR9Y5Z",
+    "order_id": "ord_01KYSWNBM2138GDQF2HEDR9Y60",
+    "status": "awaiting_result",
+    "transactions": [
+      {
+        "txn_id": "txn_01KYSX68WKJ3P3ZW17RPJ48K3A",
+        "status": "awaiting_result",
+        "line_items": [
+          {
+            "txn_ref_id": "tli_01KYSX68WV3Z16ZRZ2PKTG2T10",
+            "merchant_name": "Test Merchant",
+            "merchant_url": "https://prava.space",
+            "total_amount": "1400.00",
+            "status": "credentials_generated",
+            "token": "<16-digit Visa network token, redacted; real value started 432312>",
+            "dynamic_cvv": "<3-digit one-time CVV, redacted>",
+            "expiry_month": "12",
+            "expiry_year": "2027",
+            "products": [
+              {
+                "product_ref_id": "prd_01KYSXBD688KTMRBHW1YEVMPKR",
+                "external_product_id": null,
+                "name": "Test item",
+                "unit_price": "1400.00",
+                "quantity": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "txn_id": "txn_01KYSX4AS66E9XTV8JGCMNS71V",
+        "status": "failed",
+        "line_items": [
+          {
+            "txn_ref_id": "tli_01KYSX4ASBGWGC50YG631H2W9A",
+            "merchant_name": "Test Merchant",
+            "merchant_url": "https://prava.space",
+            "total_amount": "1400.00",
+            "status": "pending",
+            "token": null,
+            "dynamic_cvv": null,
+            "expiry_month": null,
+            "expiry_year": null,
+            "products": []
+          }
+        ],
+        "error": {
+          "code": "VIC_TRANSACTION_ERROR",
+          "message": "Request failed with status code 500"
+        }
+      }
+    ]
+  }
+}

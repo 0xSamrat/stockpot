@@ -1,0 +1,510 @@
+{
+ "orders": [
+  {
+   "id": "F2cG9VMZY22bq53ioqOqhbKuqEKZY",
+   "location_id": "LJ3T4GZP1CYKM",
+   "line_items": [
+    {
+     "uid": "Uc0fBQPhcxpVscE86pzC5B",
+     "catalog_object_id": "7O7UTAO7HMXNRBW2JYMQWY3D",
+     "catalog_version": 1785506933683,
+     "quantity": "1",
+     "name": "Garlic Naan",
+     "variation_name": "Regular",
+     "base_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "gross_sales_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "total_tax_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_discount_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "variation_total_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "item_type": "ITEM",
+     "total_service_charge_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_card_surcharge_money": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    },
+    {
+     "uid": "DROvVJzidZvmXCU9epV9zC",
+     "catalog_object_id": "CBB3IDRMSPUOJHUZN3XAKVPM",
+     "catalog_version": 1785506933683,
+     "quantity": "2",
+     "name": "Chicken Biryani",
+     "variation_name": "Regular",
+     "base_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "gross_sales_money": {
+      "amount": 2400,
+      "currency": "USD"
+     },
+     "total_tax_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_discount_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_money": {
+      "amount": 2400,
+      "currency": "USD"
+     },
+     "variation_total_price_money": {
+      "amount": 2400,
+      "currency": "USD"
+     },
+     "item_type": "ITEM",
+     "total_service_charge_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_card_surcharge_money": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    },
+    {
+     "uid": "2WzUAglxFmzU8Iayoeliq",
+     "catalog_object_id": "DD2OTC43J7RUDGLLB42CVQAU",
+     "catalog_version": 1785506933683,
+     "quantity": "1",
+     "name": "Chole Bhature",
+     "variation_name": "Regular",
+     "base_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "gross_sales_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "total_tax_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_discount_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "variation_total_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "item_type": "ITEM",
+     "total_service_charge_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_card_surcharge_money": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    },
+    {
+     "uid": "CbQQQQfGvcvGK8vUrMiZsC",
+     "catalog_object_id": "DQQAR4RV4A5KTVZLP2QK77ZB",
+     "catalog_version": 1785506933683,
+     "quantity": "6",
+     "name": "Palak Paneer",
+     "variation_name": "Regular",
+     "base_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "gross_sales_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "total_tax_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_discount_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "variation_total_price_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "item_type": "ITEM",
+     "total_service_charge_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_card_surcharge_money": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    },
+    {
+     "uid": "37uC05ofsnsUJHxIhWipkC",
+     "catalog_object_id": "GUCCX7JI5HPDCMETURKKZZR3",
+     "catalog_version": 1785506933683,
+     "quantity": "6",
+     "name": "Butter Chicken",
+     "variation_name": "Regular",
+     "base_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "gross_sales_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "total_tax_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_discount_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "variation_total_price_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "item_type": "ITEM",
+     "total_service_charge_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_card_surcharge_money": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    },
+    {
+     "uid": "WmvKE0ZRxux0QhS4BVpc4",
+     "catalog_object_id": "MADBCIGUKISVV4UGVI6PSN43",
+     "catalog_version": 1785506933683,
+     "quantity": "8",
+     "name": "Dal Makhani",
+     "variation_name": "Regular",
+     "base_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "gross_sales_money": {
+      "amount": 9600,
+      "currency": "USD"
+     },
+     "total_tax_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_discount_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_money": {
+      "amount": 9600,
+      "currency": "USD"
+     },
+     "variation_total_price_money": {
+      "amount": 9600,
+      "currency": "USD"
+     },
+     "item_type": "ITEM",
+     "total_service_charge_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_card_surcharge_money": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    },
+    {
+     "uid": "BlV9Mebr15bw70lraMV0N",
+     "catalog_object_id": "RRJL2QA7IXNIAC2NUKLCGWDD",
+     "catalog_version": 1785506933683,
+     "quantity": "6",
+     "name": "Veg Biryani",
+     "variation_name": "Regular",
+     "base_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "gross_sales_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "total_tax_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_discount_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "variation_total_price_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "item_type": "ITEM",
+     "total_service_charge_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_card_surcharge_money": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    },
+    {
+     "uid": "9uG2Z1AgkWFsln9R9EXeE",
+     "catalog_object_id": "VOQMXUCULSYZGJCRDI72AQOU",
+     "catalog_version": 1785506933683,
+     "quantity": "6",
+     "name": "Paneer Butter Masala",
+     "variation_name": "Regular",
+     "base_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "gross_sales_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "total_tax_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_discount_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "variation_total_price_money": {
+      "amount": 7200,
+      "currency": "USD"
+     },
+     "item_type": "ITEM",
+     "total_service_charge_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_card_surcharge_money": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    },
+    {
+     "uid": "eIZVBEIvlmHzpI2bov97L",
+     "catalog_object_id": "WLRJ4YDW32TUTOPP33E7SXPL",
+     "catalog_version": 1785506933683,
+     "quantity": "5",
+     "name": "Jeera Rice",
+     "variation_name": "Regular",
+     "base_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "gross_sales_money": {
+      "amount": 6000,
+      "currency": "USD"
+     },
+     "total_tax_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_discount_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_money": {
+      "amount": 6000,
+      "currency": "USD"
+     },
+     "variation_total_price_money": {
+      "amount": 6000,
+      "currency": "USD"
+     },
+     "item_type": "ITEM",
+     "total_service_charge_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_card_surcharge_money": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    },
+    {
+     "uid": "T0CluutqNfwIi1u28wrfiB",
+     "catalog_object_id": "XK6XO3TG7EMYBLQQQPNN2UKL",
+     "catalog_version": 1785506933683,
+     "quantity": "2",
+     "name": "Masala Dosa",
+     "variation_name": "Regular",
+     "base_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "gross_sales_money": {
+      "amount": 2400,
+      "currency": "USD"
+     },
+     "total_tax_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_discount_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_money": {
+      "amount": 2400,
+      "currency": "USD"
+     },
+     "variation_total_price_money": {
+      "amount": 2400,
+      "currency": "USD"
+     },
+     "item_type": "ITEM",
+     "total_service_charge_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_card_surcharge_money": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    }
+   ],
+   "created_at": "2026-07-31T14:11:47.561Z",
+   "updated_at": "2026-07-31T14:11:50.000Z",
+   "state": "COMPLETED",
+   "version": 4,
+   "total_tax_money": {
+    "amount": 0,
+    "currency": "USD"
+   },
+   "total_discount_money": {
+    "amount": 0,
+    "currency": "USD"
+   },
+   "total_tip_money": {
+    "amount": 0,
+    "currency": "USD"
+   },
+   "total_money": {
+    "amount": 51600,
+    "currency": "USD"
+   },
+   "closed_at": "2026-07-31T14:11:48.446Z",
+   "tenders": [
+    {
+     "id": "bHRue8eHo4C8gEWcZWYpham0BHbZY",
+     "location_id": "LJ3T4GZP1CYKM",
+     "transaction_id": "F2cG9VMZY22bq53ioqOqhbKuqEKZY",
+     "created_at": "2026-07-31T14:11:48Z",
+     "amount_money": {
+      "amount": 51600,
+      "currency": "USD"
+     },
+     "type": "CARD",
+     "card_details": {
+      "status": "CAPTURED",
+      "card": {
+       "card_brand": "VISA",
+       "last_4": "5858",
+       "exp_month": 7,
+       "exp_year": 2028,
+       "fingerprint": "sq-1-LKkacrgLNR6TnlOOOjEHr_XegpKwo88cVxKabRcdi8KieaQFeaW6vg71326UbpZXpw",
+       "card_type": "CREDIT",
+       "prepaid_type": "NOT_PREPAID",
+       "bin": "453275"
+      },
+      "entry_method": "KEYED"
+     },
+     "payment_id": "bHRue8eHo4C8gEWcZWYpham0BHbZY"
+    }
+   ],
+   "total_service_charge_money": {
+    "amount": 0,
+    "currency": "USD"
+   },
+   "net_amounts": {
+    "total_money": {
+     "amount": 51600,
+     "currency": "USD"
+    },
+    "tax_money": {
+     "amount": 0,
+     "currency": "USD"
+    },
+    "discount_money": {
+     "amount": 0,
+     "currency": "USD"
+    },
+    "tip_money": {
+     "amount": 0,
+     "currency": "USD"
+    },
+    "service_charge_money": {
+     "amount": 0,
+     "currency": "USD"
+    },
+    "card_surcharge_money": {
+     "amount": 0,
+     "currency": "USD"
+    }
+   },
+   "source": {
+    "name": "Sandbox for sq0idp-I6iYorJcMTvuqmQq0iCI8w"
+   },
+   "net_amount_due_money": {
+    "amount": 0,
+    "currency": "USD"
+   },
+   "total_card_surcharge_money": {
+    "amount": 0,
+    "currency": "USD"
+   }
+  }
+ ]
+}

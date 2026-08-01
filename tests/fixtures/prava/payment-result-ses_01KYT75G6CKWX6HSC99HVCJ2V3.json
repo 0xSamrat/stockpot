@@ -1,0 +1,33 @@
+{
+  "session_id": "ses_01KYT75G6CKWX6HSC99HVCJ2V3",
+  "order_id": "ord_01KYT75G6CKWX6HSC99HVCJ2V4",
+  "status": "awaiting_result",
+  "transactions": [
+    {
+      "txn_id": "txn_01KYT77RCB7501JBXXWN25CPRZ",
+      "status": "awaiting_result",
+      "line_items": [
+        {
+          "txn_ref_id": "tli_01KYT77RCRVD2N8NZJVXXEZ3BG",
+          "merchant_name": "Stockpot",
+          "merchant_url": "https://prava.space",
+          "total_amount": "1400.00",
+          "status": "credentials_generated",
+          "token": "4323126883276458",
+          "dynamic_cvv": "365",
+          "expiry_month": "12",
+          "expiry_year": "2027",
+          "products": [
+            {
+              "product_ref_id": "prd_01KYT7AF1BRY9E5ZYYQP2WNW6H",
+              "external_product_id": null,
+              "name": "Paneer 15kg",
+              "unit_price": "1400.00",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

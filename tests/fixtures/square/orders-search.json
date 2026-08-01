@@ -1,0 +1,141 @@
+{
+ "orders": [
+  {
+   "id": "Tz7cd2Qb6jYHHn0Fw4wNzORQNSGZY",
+   "location_id": "LJ3T4GZP1CYKM",
+   "line_items": [
+    {
+     "uid": "GhYEf73iWzdJI76dx5og0",
+     "catalog_object_id": "GUCCX7JI5HPDCMETURKKZZR3",
+     "catalog_version": 1785506933683,
+     "quantity": "3",
+     "name": "Butter Chicken",
+     "variation_name": "Regular",
+     "base_price_money": {
+      "amount": 1200,
+      "currency": "USD"
+     },
+     "gross_sales_money": {
+      "amount": 3600,
+      "currency": "USD"
+     },
+     "total_tax_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_discount_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_money": {
+      "amount": 3600,
+      "currency": "USD"
+     },
+     "variation_total_price_money": {
+      "amount": 3600,
+      "currency": "USD"
+     },
+     "item_type": "ITEM",
+     "total_service_charge_money": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "total_card_surcharge_money": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    }
+   ],
+   "created_at": "2026-07-31T14:10:02.105Z",
+   "updated_at": "2026-07-31T14:10:05.000Z",
+   "state": "COMPLETED",
+   "version": 4,
+   "total_tax_money": {
+    "amount": 0,
+    "currency": "USD"
+   },
+   "total_discount_money": {
+    "amount": 0,
+    "currency": "USD"
+   },
+   "total_tip_money": {
+    "amount": 0,
+    "currency": "USD"
+   },
+   "total_money": {
+    "amount": 3600,
+    "currency": "USD"
+   },
+   "closed_at": "2026-07-31T14:10:03.091Z",
+   "tenders": [
+    {
+     "id": "5omU0DbVZqyiagq7PYm6dOB1QXKZY",
+     "location_id": "LJ3T4GZP1CYKM",
+     "transaction_id": "Tz7cd2Qb6jYHHn0Fw4wNzORQNSGZY",
+     "created_at": "2026-07-31T14:10:02Z",
+     "amount_money": {
+      "amount": 3600,
+      "currency": "USD"
+     },
+     "type": "CARD",
+     "card_details": {
+      "status": "CAPTURED",
+      "card": {
+       "card_brand": "VISA",
+       "last_4": "5858",
+       "exp_month": 7,
+       "exp_year": 2028,
+       "fingerprint": "sq-1-LKkacrgLNR6TnlOOOjEHr_XegpKwo88cVxKabRcdi8KieaQFeaW6vg71326UbpZXpw",
+       "card_type": "CREDIT",
+       "prepaid_type": "NOT_PREPAID",
+       "bin": "453275"
+      },
+      "entry_method": "KEYED"
+     },
+     "payment_id": "5omU0DbVZqyiagq7PYm6dOB1QXKZY"
+    }
+   ],
+   "total_service_charge_money": {
+    "amount": 0,
+    "currency": "USD"
+   },
+   "net_amounts": {
+    "total_money": {
+     "amount": 3600,
+     "currency": "USD"
+    },
+    "tax_money": {
+     "amount": 0,
+     "currency": "USD"
+    },
+    "discount_money": {
+     "amount": 0,
+     "currency": "USD"
+    },
+    "tip_money": {
+     "amount": 0,
+     "currency": "USD"
+    },
+    "service_charge_money": {
+     "amount": 0,
+     "currency": "USD"
+    },
+    "card_surcharge_money": {
+     "amount": 0,
+     "currency": "USD"
+    }
+   },
+   "source": {
+    "name": "Sandbox for sq0idp-I6iYorJcMTvuqmQq0iCI8w"
+   },
+   "net_amount_due_money": {
+    "amount": 0,
+    "currency": "USD"
+   },
+   "total_card_surcharge_money": {
+    "amount": 0,
+    "currency": "USD"
+   }
+  }
+ ]
+}

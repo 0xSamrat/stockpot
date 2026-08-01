@@ -1,0 +1,81 @@
+{
+  "_comment": [
+    "REAL mandate lifecycle, 30 Jul 2026. THE COMPLETE MONEY PATH, PROVEN.",
+    "Mandate mdt_01KYT8R0CDVZ1SYCZQJ6D00572, card ...7888, cap Rs1400, 7-day life.",
+    "",
+    "  approve Rs1400 with a passkey   -> mandate state 'available'",
+    "  charge  Rs1120 (12 of 15kg)     -> SUCCEEDED, remaining 1400.00 -> 280.00",
+    "  charge  Rs1600 (over the cap)   -> REFUSED BY VISA",
+    "  charge  Rs1120 again            -> refused: 2240.00 exceeds 1400.00",
+    "                                     (proves the first charge really landed)",
+    "",
+    "THREE THINGS THAT COST HOURS, ALL NOW IN THE CODE:",
+    "",
+    "1. A plain checkout session is NOT a mandate. POST /v1/sessions with only",
+    "   purchase_context creates a ONE-OFF PURCHASE whose amount is consumed by",
+    "   that purchase. Later charges then fail with the amounts ADDED together.",
+    "   A standing mandate needs a `mandate_setup` block: {intent: mandate_setup,",
+    "   recurring_frequency, merchant_scope, max_charges, valid_until}. With it,",
+    "   validUntil is 7 DAYS instead of 15 minutes.",
+    "",
+    "2. DB_INFRASTRUCTURE_ERROR is TRANSIENT, not fatal. The same charge failed",
+    "   with it several times and then went straight through, moving real money.",
+    "   The client now retries it. Safe because `reference` is their idempotency",
+    "   key, so a replay of a charge that DID land comes back deduplicated.",
+    "",
+    "3. A decline is HTTP 200 with camelCase errorCode/errorMessage at the TOP",
+    "   level \u2014 while the session endpoints nest them under `error`."
+  ],
+  "mandate": {
+    "id": "mdt_01KYT8R0CDVZ1SYCZQJ6D00572",
+    "state": "available",
+    "status": "active",
+    "recurringFrequency": "one_time",
+    "merchantScope": "any",
+    "approvedAmount": "1400.00",
+    "remaining_after_charge": "280.00",
+    "currency": "INR",
+    "validUntil": "2026-08-06T19:41:42.157Z"
+  },
+  "over_cap_charge_REFUSED_BY_VISA": {
+    "_note": "THE DEMO BEAT. Requested 1600 against a 1400 cap.",
+    "http_status": 200,
+    "response": {
+      "mandateId": "mdt_01KYT7HQY6XH8MTN73DG8R4RGH",
+      "transactionId": "txn_01KYT7E2NX62PW4HNZ0Q2GW5D7",
+      "status": "failed",
+      "fetchStatus": "FAILURE",
+      "hasDynamicData": false,
+      "errorCode": "DECLINED",
+      "errorMessage": "Visa did not return COMPLETED (status DECLINED): Total amount 1600.00 exceeds threshold 1400.00"
+    }
+  },
+  "within_cap_charge_BLOCKED_BY_VENDOR_BUG": {
+    "_note": "Rs1120 and Rs100 both fail. Not our code \u2014 the cap is not the issue.",
+    "http_status": 200,
+    "response": {
+      "status": "failed",
+      "fetchStatus": "FAILURE",
+      "errorCode": "DECLINED",
+      "errorMessage": "Visa 400 \u2014  Fetching cryptogram failed"
+    },
+    "also_seen": {
+      "http_status": 200,
+      "response": {
+        "error": {
+          "code": "DB_INFRASTRUCTURE_ERROR",
+          "message": "An internal error occurred. Please try again."
+        }
+      }
+    }
+  },
+  "within_cap_charge_SUCCEEDED": {
+    "_note": "Rs1120 of a Rs1400 cap. Partial accept: 12 of 15kg delivered.",
+    "request": {
+      "amount": "1120.00",
+      "reference": "retry-1"
+    },
+    "result": "status awaiting_result, no errorCode; remaining fell to 280.00",
+    "proof": "a repeat charge was refused for 'Total amount 2240.00 exceeds threshold 1400.00'"
+  }
+}

@@ -1,0 +1,394 @@
+{
+ "objects": [
+  {
+   "type": "ITEM",
+   "id": "G7GD2KUVODKY4R5UVCBVY7JY",
+   "updated_at": "2026-07-31T14:08:53.683Z",
+   "created_at": "2026-07-31T14:08:36.877Z",
+   "version": 1785506933683,
+   "is_deleted": false,
+   "present_at_all_locations": true,
+   "item_data": {
+    "name": "Butter Chicken",
+    "is_taxable": true,
+    "variations": [
+     {
+      "type": "ITEM_VARIATION",
+      "id": "GUCCX7JI5HPDCMETURKKZZR3",
+      "updated_at": "2026-07-31T14:08:36.832Z",
+      "created_at": "2026-07-31T14:08:36.877Z",
+      "version": 1785506916832,
+      "is_deleted": false,
+      "present_at_all_locations": true,
+      "item_variation_data": {
+       "item_id": "G7GD2KUVODKY4R5UVCBVY7JY",
+       "name": "Regular",
+       "sku": "BUTTER_CHICKEN",
+       "ordinal": 0,
+       "pricing_type": "FIXED_PRICING",
+       "price_money": {
+        "amount": 1200,
+        "currency": "USD"
+       },
+       "sellable": true,
+       "stockable": true
+      }
+     }
+    ],
+    "product_type": "REGULAR",
+    "is_archived": false
+   }
+  },
+  {
+   "type": "ITEM",
+   "id": "7N3TXWVF6ZYZG3IWOJORMKQY",
+   "updated_at": "2026-07-31T14:08:53.683Z",
+   "created_at": "2026-07-31T14:08:36.877Z",
+   "version": 1785506933683,
+   "is_deleted": false,
+   "present_at_all_locations": true,
+   "item_data": {
+    "name": "Chicken Biryani",
+    "is_taxable": true,
+    "variations": [
+     {
+      "type": "ITEM_VARIATION",
+      "id": "CBB3IDRMSPUOJHUZN3XAKVPM",
+      "updated_at": "2026-07-31T14:08:36.832Z",
+      "created_at": "2026-07-31T14:08:36.877Z",
+      "version": 1785506916832,
+      "is_deleted": false,
+      "present_at_all_locations": true,
+      "item_variation_data": {
+       "item_id": "7N3TXWVF6ZYZG3IWOJORMKQY",
+       "name": "Regular",
+       "sku": "CHICKEN_BIRYANI",
+       "ordinal": 0,
+       "pricing_type": "FIXED_PRICING",
+       "price_money": {
+        "amount": 1200,
+        "currency": "USD"
+       },
+       "sellable": true,
+       "stockable": true
+      }
+     }
+    ],
+    "product_type": "REGULAR",
+    "is_archived": false
+   }
+  },
+  {
+   "type": "ITEM",
+   "id": "TUGL476OZFNPJYWHZWBC6BNO",
+   "updated_at": "2026-07-31T14:08:53.683Z",
+   "created_at": "2026-07-31T14:08:36.877Z",
+   "version": 1785506933683,
+   "is_deleted": false,
+   "present_at_all_locations": true,
+   "item_data": {
+    "name": "Chole Bhature",
+    "is_taxable": true,
+    "variations": [
+     {
+      "type": "ITEM_VARIATION",
+      "id": "DD2OTC43J7RUDGLLB42CVQAU",
+      "updated_at": "2026-07-31T14:08:36.832Z",
+      "created_at": "2026-07-31T14:08:36.877Z",
+      "version": 1785506916832,
+      "is_deleted": false,
+      "present_at_all_locations": true,
+      "item_variation_data": {
+       "item_id": "TUGL476OZFNPJYWHZWBC6BNO",
+       "name": "Regular",
+       "sku": "CHOLE_BHATURE",
+       "ordinal": 0,
+       "pricing_type": "FIXED_PRICING",
+       "price_money": {
+        "amount": 1200,
+        "currency": "USD"
+       },
+       "sellable": true,
+       "stockable": true
+      }
+     }
+    ],
+    "product_type": "REGULAR",
+    "is_archived": false
+   }
+  },
+  {
+   "type": "ITEM",
+   "id": "BIIB6SQQ4QXETX5YQSUZYPWB",
+   "updated_at": "2026-07-31T14:08:53.683Z",
+   "created_at": "2026-07-31T14:08:36.877Z",
+   "version": 1785506933683,
+   "is_deleted": false,
+   "present_at_all_locations": true,
+   "item_data": {
+    "name": "Dal Makhani",
+    "is_taxable": true,
+    "variations": [
+     {
+      "type": "ITEM_VARIATION",
+      "id": "MADBCIGUKISVV4UGVI6PSN43",
+      "updated_at": "2026-07-31T14:08:36.832Z",
+      "created_at": "2026-07-31T14:08:36.877Z",
+      "version": 1785506916832,
+      "is_deleted": false,
+      "present_at_all_locations": true,
+      "item_variation_data": {
+       "item_id": "BIIB6SQQ4QXETX5YQSUZYPWB",
+       "name": "Regular",
+       "sku": "DAL_MAKHANI",
+       "ordinal": 0,
+       "pricing_type": "FIXED_PRICING",
+       "price_money": {
+        "amount": 1200,
+        "currency": "USD"
+       },
+       "sellable": true,
+       "stockable": true
+      }
+     }
+    ],
+    "product_type": "REGULAR",
+    "is_archived": false
+   }
+  },
+  {
+   "type": "ITEM",
+   "id": "W4O6YQ3IGQESU3HEXCUJUTL2",
+   "updated_at": "2026-07-31T14:08:53.683Z",
+   "created_at": "2026-07-31T14:08:36.877Z",
+   "version": 1785506933683,
+   "is_deleted": false,
+   "present_at_all_locations": true,
+   "item_data": {
+    "name": "Garlic Naan",
+    "is_taxable": true,
+    "variations": [
+     {
+      "type": "ITEM_VARIATION",
+      "id": "7O7UTAO7HMXNRBW2JYMQWY3D",
+      "updated_at": "2026-07-31T14:08:36.832Z",
+      "created_at": "2026-07-31T14:08:36.877Z",
+      "version": 1785506916832,
+      "is_deleted": false,
+      "present_at_all_locations": true,
+      "item_variation_data": {
+       "item_id": "W4O6YQ3IGQESU3HEXCUJUTL2",
+       "name": "Regular",
+       "sku": "GARLIC_NAAN",
+       "ordinal": 0,
+       "pricing_type": "FIXED_PRICING",
+       "price_money": {
+        "amount": 1200,
+        "currency": "USD"
+       },
+       "sellable": true,
+       "stockable": true
+      }
+     }
+    ],
+    "product_type": "REGULAR",
+    "is_archived": false
+   }
+  },
+  {
+   "type": "ITEM",
+   "id": "E66KXG2SZV6XXUZLA5BX4XQS",
+   "updated_at": "2026-07-31T14:08:53.683Z",
+   "created_at": "2026-07-31T14:08:36.877Z",
+   "version": 1785506933683,
+   "is_deleted": false,
+   "present_at_all_locations": true,
+   "item_data": {
+    "name": "Jeera Rice",
+    "is_taxable": true,
+    "variations": [
+     {
+      "type": "ITEM_VARIATION",
+      "id": "WLRJ4YDW32TUTOPP33E7SXPL",
+      "updated_at": "2026-07-31T14:08:36.832Z",
+      "created_at": "2026-07-31T14:08:36.877Z",
+      "version": 1785506916832,
+      "is_deleted": false,
+      "present_at_all_locations": true,
+      "item_variation_data": {
+       "item_id": "E66KXG2SZV6XXUZLA5BX4XQS",
+       "name": "Regular",
+       "sku": "JEERA_RICE",
+       "ordinal": 0,
+       "pricing_type": "FIXED_PRICING",
+       "price_money": {
+        "amount": 1200,
+        "currency": "USD"
+       },
+       "sellable": true,
+       "stockable": true
+      }
+     }
+    ],
+    "product_type": "REGULAR",
+    "is_archived": false
+   }
+  },
+  {
+   "type": "ITEM",
+   "id": "BLBFNPHZWDEO2HKSTNWBMD6M",
+   "updated_at": "2026-07-31T14:08:53.683Z",
+   "created_at": "2026-07-31T14:08:36.877Z",
+   "version": 1785506933683,
+   "is_deleted": false,
+   "present_at_all_locations": true,
+   "item_data": {
+    "name": "Masala Dosa",
+    "is_taxable": true,
+    "variations": [
+     {
+      "type": "ITEM_VARIATION",
+      "id": "XK6XO3TG7EMYBLQQQPNN2UKL",
+      "updated_at": "2026-07-31T14:08:36.832Z",
+      "created_at": "2026-07-31T14:08:36.877Z",
+      "version": 1785506916832,
+      "is_deleted": false,
+      "present_at_all_locations": true,
+      "item_variation_data": {
+       "item_id": "BLBFNPHZWDEO2HKSTNWBMD6M",
+       "name": "Regular",
+       "sku": "MASALA_DOSA",
+       "ordinal": 0,
+       "pricing_type": "FIXED_PRICING",
+       "price_money": {
+        "amount": 1200,
+        "currency": "USD"
+       },
+       "sellable": true,
+       "stockable": true
+      }
+     }
+    ],
+    "product_type": "REGULAR",
+    "is_archived": false
+   }
+  },
+  {
+   "type": "ITEM",
+   "id": "MASIZ3C37RHQBRNFEYY442PI",
+   "updated_at": "2026-07-31T14:08:53.683Z",
+   "created_at": "2026-07-31T14:08:36.877Z",
+   "version": 1785506933683,
+   "is_deleted": false,
+   "present_at_all_locations": true,
+   "item_data": {
+    "name": "Palak Paneer",
+    "is_taxable": true,
+    "variations": [
+     {
+      "type": "ITEM_VARIATION",
+      "id": "DQQAR4RV4A5KTVZLP2QK77ZB",
+      "updated_at": "2026-07-31T14:08:36.832Z",
+      "created_at": "2026-07-31T14:08:36.877Z",
+      "version": 1785506916832,
+      "is_deleted": false,
+      "present_at_all_locations": true,
+      "item_variation_data": {
+       "item_id": "MASIZ3C37RHQBRNFEYY442PI",
+       "name": "Regular",
+       "sku": "PALAK_PANEER",
+       "ordinal": 0,
+       "pricing_type": "FIXED_PRICING",
+       "price_money": {
+        "amount": 1200,
+        "currency": "USD"
+       },
+       "sellable": true,
+       "stockable": true
+      }
+     }
+    ],
+    "product_type": "REGULAR",
+    "is_archived": false
+   }
+  },
+  {
+   "type": "ITEM",
+   "id": "CDO5ROKVSAWH7DS2MNJBYOEC",
+   "updated_at": "2026-07-31T14:08:53.683Z",
+   "created_at": "2026-07-31T14:08:36.877Z",
+   "version": 1785506933683,
+   "is_deleted": false,
+   "present_at_all_locations": true,
+   "item_data": {
+    "name": "Paneer Butter Masala",
+    "is_taxable": true,
+    "variations": [
+     {
+      "type": "ITEM_VARIATION",
+      "id": "VOQMXUCULSYZGJCRDI72AQOU",
+      "updated_at": "2026-07-31T14:08:36.832Z",
+      "created_at": "2026-07-31T14:08:36.877Z",
+      "version": 1785506916832,
+      "is_deleted": false,
+      "present_at_all_locations": true,
+      "item_variation_data": {
+       "item_id": "CDO5ROKVSAWH7DS2MNJBYOEC",
+       "name": "Regular",
+       "sku": "PANEER_BUTTER_MASALA",
+       "ordinal": 0,
+       "pricing_type": "FIXED_PRICING",
+       "price_money": {
+        "amount": 1200,
+        "currency": "USD"
+       },
+       "sellable": true,
+       "stockable": true
+      }
+     }
+    ],
+    "product_type": "REGULAR",
+    "is_archived": false
+   }
+  },
+  {
+   "type": "ITEM",
+   "id": "OSMC7AA7KAHUCQHQWDZ3CK52",
+   "updated_at": "2026-07-31T14:08:53.683Z",
+   "created_at": "2026-07-31T14:08:36.877Z",
+   "version": 1785506933683,
+   "is_deleted": false,
+   "present_at_all_locations": true,
+   "item_data": {
+    "name": "Veg Biryani",
+    "is_taxable": true,
+    "variations": [
+     {
+      "type": "ITEM_VARIATION",
+      "id": "RRJL2QA7IXNIAC2NUKLCGWDD",
+      "updated_at": "2026-07-31T14:08:36.832Z",
+      "created_at": "2026-07-31T14:08:36.877Z",
+      "version": 1785506916832,
+      "is_deleted": false,
+      "present_at_all_locations": true,
+      "item_variation_data": {
+       "item_id": "OSMC7AA7KAHUCQHQWDZ3CK52",
+       "name": "Regular",
+       "sku": "VEG_BIRYANI",
+       "ordinal": 0,
+       "pricing_type": "FIXED_PRICING",
+       "price_money": {
+        "amount": 1200,
+        "currency": "USD"
+       },
+       "sellable": true,
+       "stockable": true
+      }
+     }
+    ],
+    "product_type": "REGULAR",
+    "is_archived": false
+   }
+  }
+ ]
+}
