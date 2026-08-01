@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { Card, Check } from "@/components/icons";
+
 export type Status = {
   authorised: boolean;
   unknown?: boolean;
@@ -97,17 +99,23 @@ export default function AuthoriseCard({
   }
 
   return (
-    <div className="mt-5 rounded-lg border border-line bg-panel p-5">
-      <h2 className="font-medium">Authorise a card now (optional)</h2>
+    <div className="surface-sunk mt-4 rounded-3xl p-5 sm:p-6">
+      <h2 className="flex items-center gap-2 font-semibold">
+        <Card className="h-4 w-4 text-accent" />
+        Authorise a card now (optional)
+      </h2>
       <p className="mt-1 text-sm text-dim">
         Approve a spending ceiling with your passkey before you have won
         anything, so the first trade does not wait on you.
       </p>
 
       {status.authorised ? (
-        <div className="mt-4 rounded border border-go/40 bg-go/10 px-4 py-3">
-          <p className="text-sm font-medium text-go">Card approved</p>
-          <p className="mt-1 text-sm text-dim">
+        <div className="note note-ok mt-4">
+          <p className="flex items-center gap-2 font-semibold">
+            <Check className="h-4 w-4" />
+            Card approved
+          </p>
+          <p className="tabular mt-1 text-dim">
             Up to {money(status.cap_minor ?? 0, status.currency)}
             {status.remaining_minor !== undefined &&
               ` · ${money(status.remaining_minor, status.currency)} left`}
@@ -117,15 +125,15 @@ export default function AuthoriseCard({
         /* The approval is sent to that address, so there is genuinely
            nothing to click yet. Say why rather than showing a button that
            can only fail. */
-        <p className="mt-4 rounded border border-line bg-bg px-4 py-3 text-sm text-dim">
+        <p className="note mt-4">
           Add the email above first — that is where the approval gets sent.
         </p>
       ) : (
         <div className="mt-4">
-          <label htmlFor="cap" className="block text-sm text-dim">
+          <label htmlFor="cap" className="label">
             Approve up to
           </label>
-          <div className="mt-1 flex flex-wrap items-center gap-3">
+          <div className="mt-1.5 flex flex-wrap items-center gap-3">
             <span className="text-dim">
               {currency === "INR" ? "₹" : currency}
             </span>
@@ -137,12 +145,12 @@ export default function AuthoriseCard({
               inputMode="decimal"
               value={cap}
               onChange={(e) => setCap(e.target.value)}
-              className="w-36 rounded border border-line bg-bg px-3 py-1.5 text-right font-mono text-sm"
+              className="field field-sm tabular w-36 text-right"
             />
             <button
               onClick={open}
               disabled={busy !== null}
-              className="rounded bg-link px-4 py-2 text-sm font-medium text-bg disabled:opacity-40"
+              className="btn btn-accent btn-sm"
             >
               {busy === "open" ? "Opening…" : "Authorise my card"}
             </button>
@@ -151,23 +159,25 @@ export default function AuthoriseCard({
       )}
 
       {opened && !status.authorised && (
-        <div className="mt-4 rounded border border-line bg-bg p-4">
+        <div className="surface-plain mt-4 rounded-2xl p-4">
           <p className="text-sm">{opened.detail}</p>
-          <a
-            href={opened.approve_url}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-3 inline-block rounded bg-link px-4 py-2 text-sm font-medium text-bg"
-          >
-            Open the approval page →
-          </a>
-          <button
-            onClick={check}
-            disabled={busy !== null}
-            className="ml-3 rounded border border-line px-4 py-2 text-sm disabled:opacity-40"
-          >
-            {busy === "check" ? "Checking…" : "I have approved it"}
-          </button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <a
+              href={opened.approve_url}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-accent btn-sm"
+            >
+              Open the approval page →
+            </a>
+            <button
+              onClick={check}
+              disabled={busy !== null}
+              className="btn btn-quiet btn-sm"
+            >
+              {busy === "check" ? "Checking…" : "I have approved it"}
+            </button>
+          </div>
           {!opened.live && (
             <p className="mt-3 text-sm text-warn">
               Sandbox — this is not a real card.
@@ -178,22 +188,16 @@ export default function AuthoriseCard({
 
       {/* ⚠️ Stated whether or not a card is approved. This is the caveat that
           makes the tick honest. */}
-      <p className="mt-4 border-t border-line pt-4 text-sm text-dim">
-        <span className="text-ink">Worth knowing:</span> card approvals do not
-        last long. We have seen one already dead two hours after approving it,
-        and the real limit may well be shorter. If yours has lapsed by the time
-        you win a trade, we simply ask you again — nothing is lost, and nothing
-        is charged in the meantime.
+      <p className="mt-4 border-t border-line pt-4 text-sm leading-relaxed text-dim">
+        <span className="font-medium text-ink">Worth knowing:</span> card
+        approvals do not last long. We have seen one already dead two hours
+        after approving it, and the real limit may well be shorter. If yours
+        has lapsed by the time you win a trade, we simply ask you again —
+        nothing is lost, and nothing is charged in the meantime.
       </p>
 
-      {status.unknown && (
-        <p className="mt-3 text-sm text-warn">{status.detail}</p>
-      )}
-      {error && (
-        <p className="mt-3 rounded border border-stop/40 bg-stop/10 px-4 py-3 text-sm text-stop">
-          {error}
-        </p>
-      )}
+      {status.unknown && <p className="mt-3 text-sm text-warn">{status.detail}</p>}
+      {error && <p className="note note-bad mt-3">{error}</p>}
     </div>
   );
 }

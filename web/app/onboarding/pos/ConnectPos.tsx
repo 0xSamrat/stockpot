@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Check, Store } from "@/components/icons";
+
 /*
   Step 1, the one gate. Two ways through it.
 
@@ -105,33 +107,34 @@ export default function ConnectPos({
   }
 
   return (
-    <div className="mt-8 space-y-6">
+    <div className="mt-8 space-y-5">
       {result && (
-        <div className="rounded border border-go/40 bg-go/10 px-5 py-4">
-          <p className="font-medium text-go">Connected</p>
-          <p className="mt-1 text-sm text-dim">{result}</p>
-          <a
-            href="/onboarding"
-            className="mt-3 inline-block rounded bg-link px-4 py-2 text-sm font-medium text-bg"
-          >
+        <div className="note note-ok rounded-3xl p-5">
+          <p className="flex items-center gap-2 font-semibold">
+            <Check className="h-4 w-4" />
+            Connected
+          </p>
+          <p className="mt-1 text-dim">{result}</p>
+          <a href="/onboarding" className="btn btn-primary btn-sm mt-3">
             Back to setup
           </a>
         </div>
       )}
 
       {connected && !result && (
-        <div className="rounded border border-go/40 bg-go/10 px-5 py-4">
-          <p className="font-medium text-go">
+        <div className="note note-ok rounded-3xl p-5">
+          <p className="flex items-center gap-2 font-semibold">
+            <Check className="h-4 w-4" />
             Connected{connected === "square" ? " to Square" : ""}
           </p>
-          <p className="mt-1 text-sm text-dim">
+          <p className="mt-1 text-dim">
             {connected === "square"
               ? "Sales will appear as they are rung up. Square cannot backdate, so an account made today starts empty."
               : "Running on sample sales. Connect Square below whenever you are ready and it will use your real figures instead."}
           </p>
 
           {connected === "square" && (
-            <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line/50 pt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3">
               <span className="text-sm text-dim">
                 {agoText(lastSyncedAt)
                   ? `Last updated ${agoText(lastSyncedAt)}`
@@ -141,7 +144,7 @@ export default function ConnectPos({
               <button
                 onClick={refresh}
                 disabled={refreshing}
-                className="rounded border border-line px-3 py-1 text-sm disabled:opacity-40"
+                className="btn btn-quiet btn-sm"
               >
                 {refreshing ? "Refreshing…" : "Refresh now"}
               </button>
@@ -152,8 +155,11 @@ export default function ConnectPos({
         </div>
       )}
 
-      <section className="rounded border border-line bg-panel p-5">
-        <h2 className="font-medium">Connect Square</h2>
+      <section className="surface-sunk rounded-3xl p-5 sm:p-6">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <Store className="h-4 w-4 text-accent" />
+          Connect Square
+        </h2>
         <p className="mt-1 text-sm text-dim">
           Your real sales. Paste an access token from your Square account.
         </p>
@@ -163,19 +169,19 @@ export default function ConnectPos({
           onChange={(e) => setToken(e.target.value)}
           placeholder="Square access token"
           autoComplete="off"
-          className="mt-3 w-full rounded border border-line bg-bg px-3 py-2 font-mono text-sm"
+          className="field mt-3 font-mono text-sm"
         />
         <button
           onClick={() => connect("square")}
           disabled={busy !== null || token.trim() === ""}
-          className="mt-3 rounded bg-link px-4 py-2 text-sm font-medium text-bg disabled:opacity-40"
+          className="btn btn-accent btn-sm mt-3"
         >
           {busy === "square" ? "Connecting…" : "Connect Square"}
         </button>
       </section>
 
-      <section className="rounded border border-line bg-panel p-5">
-        <h2 className="font-medium">Or start with sample sales</h2>
+      <section className="surface-sunk rounded-3xl p-5 sm:p-6">
+        <h2 className="font-semibold">Or start with sample sales</h2>
         <p className="mt-1 text-sm text-dim">
           Gives your kitchen a few weeks of made-up sales so you can see how it
           all works. It is clearly marked as sample data everywhere it appears,
@@ -184,17 +190,13 @@ export default function ConnectPos({
         <button
           onClick={() => connect("sample")}
           disabled={busy !== null}
-          className="mt-3 rounded border border-line px-4 py-2 text-sm font-medium disabled:opacity-40"
+          className="btn btn-ghost btn-sm mt-3"
         >
           {busy === "sample" ? "Setting up…" : "Use sample sales"}
         </button>
       </section>
 
-      {error && (
-        <p className="rounded border border-stop/40 bg-stop/10 px-4 py-3 text-sm text-stop">
-          {error}
-        </p>
-      )}
+      {error && <p className="note note-bad">{error}</p>}
     </div>
   );
 }

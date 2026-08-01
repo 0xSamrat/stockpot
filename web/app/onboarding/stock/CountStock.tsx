@@ -67,17 +67,14 @@ export default function CountStock({ lines }: { lines: StockLine[] }) {
   // show and nothing to click.
   if (lines.length === 0) {
     return (
-      <div className="mt-8 rounded-lg border border-line bg-panel p-5">
-        <p className="font-medium">Nothing to count yet</p>
+      <div className="surface-sunk mt-8 rounded-3xl p-6">
+        <p className="font-semibold">Nothing to count yet</p>
         <p className="mt-2 text-sm text-dim">
           Your ingredient list is worked out from what you have sold, and no
           sales have come through your till yet. Once they do, everything you
           cook with appears here ready to count.
         </p>
-        <a
-          href="/onboarding/pos"
-          className="mt-4 inline-block rounded bg-link px-4 py-2 text-sm font-medium text-bg"
-        >
+        <a href="/onboarding/pos" className="btn btn-accent btn-sm mt-4">
           Start with sample sales instead
         </a>
       </div>
@@ -86,10 +83,10 @@ export default function CountStock({ lines }: { lines: StockLine[] }) {
 
   return (
     <div className="mt-8">
-      <ul className="divide-y divide-line rounded-lg border border-line">
+      <ul className="surface-sunk rows rounded-3xl">
         {lines.map((l) => (
-          <li key={l.sku} className="flex items-center gap-4 px-5 py-3">
-            <label htmlFor={`qty-${l.sku}`} className="flex-1 text-sm">
+          <li key={l.sku} className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
+            <label htmlFor={`qty-${l.sku}`} className="min-w-0 flex-1 text-sm font-medium">
               {l.name}
             </label>
             <input
@@ -102,26 +99,18 @@ export default function CountStock({ lines }: { lines: StockLine[] }) {
               onChange={(e) =>
                 setValues({ ...values, [l.sku]: e.target.value })
               }
-              className="w-28 rounded border border-line bg-bg px-3 py-1.5 text-right font-mono text-sm"
+              className="field field-sm tabular w-24 flex-none text-right sm:w-28"
             />
-            <span className="w-8 shrink-0 text-sm text-dim">{l.unit}</span>
+            <span className="w-8 flex-none text-sm text-faint">{l.unit}</span>
           </li>
         ))}
       </ul>
 
-      <button
-        onClick={save}
-        disabled={busy}
-        className="mt-5 rounded bg-link px-4 py-2 text-sm font-medium text-bg disabled:opacity-40"
-      >
+      <button onClick={save} disabled={busy} className="btn btn-accent mt-5">
         {busy ? "Saving…" : "Save the count"}
       </button>
 
-      {error && (
-        <p className="mt-4 rounded border border-stop/40 bg-stop/10 px-4 py-3 text-sm text-stop">
-          {error}
-        </p>
-      )}
+      {error && <p className="note note-bad mt-4">{error}</p>}
     </div>
   );
 }

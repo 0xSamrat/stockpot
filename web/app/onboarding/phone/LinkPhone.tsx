@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { Check, Phone } from "@/components/icons";
+
 type Code = {
   code: string;
   expires_in_seconds: number;
@@ -34,9 +36,10 @@ export default function LinkPhone({ linked }: { linked: string | null }) {
     return () => clearInterval(timer);
   }, [waiting, router]);
 
-  useEffect(() => {
-    if (linked) setWaiting(false);
-  }, [linked]);
+  // The text landed and the server now knows the phone. Stop polling.
+  // Adjusted during render, not in an effect: it converges immediately and
+  // spares the extra render-with-stale-state an effect would produce.
+  if (linked && waiting) setWaiting(false);
 
   async function getCode() {
     setBusy(true);
@@ -66,10 +69,13 @@ export default function LinkPhone({ linked }: { linked: string | null }) {
 
   if (linked) {
     return (
-      <div className="mt-8 rounded-lg border border-go/40 bg-go/10 px-5 py-4">
-        <p className="font-medium text-go">Phone linked</p>
+      <div className="note note-ok mt-8 rounded-3xl p-5">
+        <p className="flex items-center gap-2 font-semibold">
+          <Check className="h-4 w-4" />
+          Phone linked
+        </p>
         <p className="mt-1 font-mono text-sm">{linked}</p>
-        <p className="mt-2 text-sm text-dim">
+        <p className="mt-2 text-dim">
           You will get a message here when a trade is too big to go through on
           its own. Reply with a thumbs up to approve it.
         </p>
@@ -80,25 +86,21 @@ export default function LinkPhone({ linked }: { linked: string | null }) {
   return (
     <div className="mt-8">
       {!code ? (
-        <button
-          onClick={getCode}
-          disabled={busy}
-          className="rounded bg-link px-4 py-2 text-sm font-medium text-bg disabled:opacity-40"
-        >
+        <button onClick={getCode} disabled={busy} className="btn btn-accent">
+          <Phone className="h-4 w-4" />
           {busy ? "Getting a code…" : "Get my code"}
         </button>
       ) : (
-        <div className="rounded-lg border border-line bg-panel p-5">
-          <p className="text-sm text-dim">Text this, from the phone you want alerts on:</p>
-          <p className="mt-3 font-mono text-2xl font-bold tracking-wider">
+        <div className="surface-sunk rounded-3xl p-6">
+          <p className="text-sm text-dim">
+            Text this, from the phone you want alerts on:
+          </p>
+          <p className="tabular mt-3 font-mono text-3xl font-bold tracking-[0.25em]">
             {code.code}
           </p>
           <p className="mt-3 text-sm text-dim">{code.instructions}</p>
 
-          <a
-            href={code.sms_link}
-            className="mt-4 inline-block rounded bg-link px-4 py-2 text-sm font-medium text-bg"
-          >
+          <a href={code.sms_link} className="btn btn-accent btn-sm mt-4">
             Open Messages
           </a>
 
@@ -111,11 +113,7 @@ export default function LinkPhone({ linked }: { linked: string | null }) {
         </div>
       )}
 
-      {error && (
-        <p className="mt-4 rounded border border-stop/40 bg-stop/10 px-4 py-3 text-sm text-stop">
-          {error}
-        </p>
-      )}
+      {error && <p className="note note-bad mt-4">{error}</p>}
     </div>
   );
 }

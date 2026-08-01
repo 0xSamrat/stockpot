@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Bolt, Check } from "@/components/icons";
 import AuthoriseCard, { type Status } from "../payment/AuthoriseCard";
 import PaymentEmail from "../payment/PaymentEmail";
 
@@ -66,18 +67,19 @@ export default function GoLive({
   if (live) {
     return (
       <div className="mt-8">
-        <div className="rounded-lg border border-go/40 bg-go/10 px-5 py-4">
-          <p className="font-medium text-go">Trading for real</p>
-          <p className="mt-1 text-sm text-dim">
+        <div className="note note-ok rounded-3xl p-5">
+          <p className="flex items-center gap-2 font-semibold">
+            <Bolt className="h-4 w-4" />
+            Trading for real
+          </p>
+          <p className="mt-1 text-dim">
             Your agent is bidding. It still asks you about anything over your
             spending limit.
           </p>
         </div>
 
         <section className="mt-6">
-          <h2 className="text-xs font-medium uppercase tracking-wide text-dim">
-            How you pay
-          </h2>
+          <h2 className="eyebrow">How you pay</h2>
           <PaymentEmail current={email} />
           <AuthoriseCard
             initial={mandate}
@@ -90,23 +92,19 @@ export default function GoLive({
         <button
           onClick={() => set(true)}
           disabled={busy}
-          className="mt-6 rounded border border-line px-4 py-2 text-sm disabled:opacity-40"
+          className="btn btn-quiet mt-6"
         >
           {busy ? "Switching…" : "Go back to watching only"}
         </button>
-        {error && (
-          <p className="mt-4 rounded border border-stop/40 bg-stop/10 px-4 py-3 text-sm text-stop">
-            {error}
-          </p>
-        )}
+        {error && <p className="note note-bad mt-4">{error}</p>}
       </div>
     );
   }
 
   return (
     <div className="mt-8">
-      <div className="rounded-lg border border-line bg-panel px-5 py-4">
-        <p className="font-medium">Right now: watching only</p>
+      <div className="surface-sunk rounded-3xl p-5">
+        <p className="font-semibold">Right now: watching only</p>
         <p className="mt-1 text-sm text-dim">
           Your agent looks at every auction and writes down what it would have
           done. It places no bids and spends nothing. You can read those
@@ -122,29 +120,35 @@ export default function GoLive({
           to send a payment request have nothing to do with each other.
           Only the BUTTON waits on the stock count. */}
       <section className="mt-6">
-        <h2 className="font-medium">How money works</h2>
-        <ul className="mt-2 space-y-1.5 text-sm text-dim">
-          <li>
-            • You are charged{" "}
-            <span className="text-ink">only after food arrives</span> and you
-            have accepted it. Half turns up, you pay for half.
-          </li>
-          <li>
-            • Anything over your spending limit{" "}
-            <span className="text-ink">asks you first</span>, by text.
-          </li>
-          <li>
-            • <span className="text-ink">Selling needs no card at all.</span> If
-            your kitchen only sells spare food, the money comes to you.
-          </li>
+        <h2 className="font-semibold">How money works</h2>
+        <ul className="mt-3 space-y-2.5 text-sm text-dim">
+          {[
+            <>
+              You are charged{" "}
+              <span className="font-medium text-ink">only after food arrives</span>{" "}
+              and you have accepted it. Half turns up, you pay for half.
+            </>,
+            <>
+              Anything over your spending limit{" "}
+              <span className="font-medium text-ink">asks you first</span>, by
+              text.
+            </>,
+            <>
+              <span className="font-medium text-ink">Selling needs no card at all.</span>{" "}
+              If your kitchen only sells spare food, the money comes to you.
+            </>,
+          ].map((line, i) => (
+            <li key={i} className="flex items-start gap-2.5">
+              <Check className="mt-0.5 h-4 w-4 flex-none text-go" />
+              <span>{line}</span>
+            </li>
+          ))}
         </ul>
       </section>
 
       {/* Optional, and it says so. Never a gate. */}
       <section className="mt-6">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-dim">
-          If you plan to buy (optional)
-        </h2>
+        <h2 className="eyebrow">If you plan to buy (optional)</h2>
         <PaymentEmail current={email} />
         <AuthoriseCard
           initial={mandate}
@@ -156,15 +160,12 @@ export default function GoLive({
 
       {!stockCounted ? (
         <div className="mt-8 border-t border-line pt-6">
-          <p className="rounded border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn">
+          <p className="note note-warn">
             Count your stock before trading for real. Trading on a guessed
             shelf spends real money on a guess, so this stays switched off
             until then.
           </p>
-          <a
-            href="/onboarding/stock"
-            className="mt-4 inline-block rounded bg-link px-5 py-2.5 font-medium text-bg"
-          >
+          <a href="/onboarding/stock" className="btn btn-accent mt-4">
             Count my stock
           </a>
         </div>
@@ -174,26 +175,23 @@ export default function GoLive({
             <button
               onClick={() => set(false)}
               disabled={busy}
-              className="rounded bg-link px-5 py-2.5 font-medium text-bg disabled:opacity-40"
+              className="btn btn-accent btn-lg"
             >
+              <Bolt className="h-4 w-4" />
               {busy ? "Switching…" : "Start trading for real"}
             </button>
-            <a href="/market" className="text-sm text-link underline">
+            <a href="/market" className="a-quiet text-sm">
               Keep watching for now
             </a>
           </div>
-          <p className="mt-3 text-sm text-dim">
+          <p className="mt-3 text-sm text-faint">
             Watching costs nothing and needs no card. You can switch either way
             whenever you like.
           </p>
         </>
       )}
 
-      {error && (
-        <p className="mt-4 rounded border border-stop/40 bg-stop/10 px-4 py-3 text-sm text-stop">
-          {error}
-        </p>
-      )}
+      {error && <p className="note note-bad mt-4">{error}</p>}
     </div>
   );
 }

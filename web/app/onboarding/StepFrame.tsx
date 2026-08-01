@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ArrowLeft, Check } from "@/components/icons";
 import type { OnboardingState } from "@/lib/api";
 import { TASKS } from "@/lib/steps";
 import NextStep from "./NextStep";
@@ -34,22 +35,48 @@ export default function StepFrame({
   const done = state.steps.find((s) => s.step === step)?.done ?? false;
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12">
-      <Link href="/onboarding" className="text-sm text-link underline">
-        ← Back to setup
+    <div className="wrap wrap-narrow py-8 sm:py-12">
+      <Link href="/onboarding" className="a-quiet inline-flex items-center gap-1.5 text-sm">
+        <ArrowLeft className="h-3.5 w-3.5" />
+        Back to setup
       </Link>
 
-      <p className="mt-4 text-xs font-medium uppercase tracking-wide text-dim">
-        Step {position + 1} of {TASKS.length}
-        {done && <span className="ml-2 text-go">✓ done</span>}
-      </p>
-      <h1 className="mt-1 text-3xl font-bold">{title}</h1>
-      <p className="mt-2 text-dim">{intro}</p>
-      {why && <p className="mt-2 text-sm text-dim">{why}</p>}
+      <div className="surface mt-4 p-6 sm:p-9">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* where you are, as dots — reads at a glance, counts on hover */}
+          <span
+            className="flex items-center gap-1.5"
+            title={`Step ${position + 1} of ${TASKS.length}`}
+            aria-label={`Step ${position + 1} of ${TASKS.length}`}
+          >
+            {TASKS.map((t, i) => (
+              <span
+                key={t.step}
+                className={`h-1.5 rounded-full transition-all ${
+                  i === position ? "w-6 bg-accent" : "w-1.5 bg-edge"
+                }`}
+              />
+            ))}
+          </span>
+          <span className="eyebrow">
+            Step {position + 1} of {TASKS.length}
+          </span>
+          {done && (
+            <span className="chip ml-auto gap-1 border-none bg-(--c-go-soft) text-go shadow-none">
+              <Check className="h-3.5 w-3.5" />
+              done
+            </span>
+          )}
+        </div>
 
-      {children}
+        <h1 className="h1 mt-4">{title}</h1>
+        <p className="lede mt-2">{intro}</p>
+        {why && <p className="mt-3 text-sm leading-relaxed text-faint">{why}</p>}
 
-      <NextStep after={step} state={state} />
+        {children}
+
+        <NextStep after={step} state={state} />
+      </div>
     </div>
   );
 }

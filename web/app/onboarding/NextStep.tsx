@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ArrowRight } from "@/components/icons";
 import type { OnboardingState } from "@/lib/api";
 import { taskAfter } from "@/lib/steps";
 
@@ -25,20 +26,26 @@ export default function NextStep({
   const step = next && state.steps.find((s) => s.step === next.step);
 
   return (
-    <footer className="mt-10 border-t border-line pt-5 text-sm">
+    <footer className="mt-10 border-t border-line pt-5">
       {next && step ? (
-        <p className="text-dim">
-          Next:{" "}
-          <Link href={next.href} className="text-link underline">
-            {step.name.toLowerCase()}
-          </Link>
-          {next.optional && <span className="text-dim"> (optional)</span>} —{" "}
-          {next.after}
-        </p>
+        <Link
+          href={next.href}
+          className="group flex items-center justify-between gap-3 text-sm"
+        >
+          <span className="text-dim">
+            Next: <span className="a-accent">{step.name.toLowerCase()}</span>
+            {next.optional && <span className="text-faint"> (optional)</span>}
+            {" — "}
+            {next.after}
+          </span>
+          <span className="btn-dot flex-none text-accent transition-transform group-hover:translate-x-0.5">
+            <ArrowRight className="h-3.5 w-3.5" />
+          </span>
+        </Link>
       ) : (
-        <p className="text-dim">
+        <p className="text-sm text-dim">
           That is everything.{" "}
-          <Link href="/market" className="text-link underline">
+          <Link href="/market" className="a-accent">
             Go to the market
           </Link>
         </p>

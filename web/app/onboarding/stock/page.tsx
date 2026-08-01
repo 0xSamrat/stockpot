@@ -3,7 +3,7 @@ import { requireKitchen, serviceHeaders } from "@/lib/session";
 import StepFrame from "../StepFrame";
 import CountStock, { type StockLine } from "./CountStock";
 
-export const metadata = { title: "Stockpot — count your stock" };
+export const metadata = { title: "Count your stock" };
 export const dynamic = "force-dynamic";
 
 type StockResponse = {

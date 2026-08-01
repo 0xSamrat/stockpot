@@ -1,9 +1,11 @@
 import Link from "next/link";
+
+import { ArrowLeft } from "@/components/icons";
 import { api, money, type OnboardingState, type Waste } from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
 import NextStep from "../NextStep";
 
-export const metadata = { title: "Stockpot — what you throw away" };
+export const metadata = { title: "What you throw away" };
 export const dynamic = "force-dynamic";
 
 /*
@@ -18,6 +20,15 @@ export const dynamic = "force-dynamic";
 
   Fetched on the server, so the kitchen's API key never reaches the browser.
 */
+
+function Back() {
+  return (
+    <Link href="/onboarding" className="a-quiet inline-flex items-center gap-1.5 text-sm">
+      <ArrowLeft className="h-3.5 w-3.5" />
+      Back to setup
+    </Link>
+  );
+}
 
 export default async function WastePage({
   searchParams,
@@ -53,38 +64,37 @@ export default async function WastePage({
   // sales in it left you staring at this with nothing to click.
   if (!waste.ready) {
     return (
-      <div className="mx-auto max-w-2xl px-6 py-12">
-        <Link href="/onboarding" className="text-sm text-link underline">
-          ← Back to setup
-        </Link>
-        <h1 className="mt-4 text-3xl font-bold">Nothing to show yet</h1>
-        <p className="mt-3 text-dim">{waste.message}</p>
+      <div className="wrap wrap-narrow py-8 sm:py-12">
+        <Back />
+        <div className="surface mt-4 p-6 sm:p-9">
+          <h1 className="h1">Nothing to show yet</h1>
+          <p className="mt-3 text-dim">{waste.message}</p>
 
-        <div className="mt-6 rounded-lg border border-line bg-panel p-5">
-          <p className="font-medium">Why this is empty</p>
-          <p className="mt-2 text-sm text-dim">
-            This number is built from sales you have actually made. Your till is
-            connected, but nothing has come through it yet — and Square will not
-            let anyone add past sales, so an account created today starts empty.
+          <div className="surface-sunk mt-6 rounded-3xl p-5">
+            <p className="font-semibold">Why this is empty</p>
+            <p className="mt-2 text-sm text-dim">
+              This number is built from sales you have actually made. Your till
+              is connected, but nothing has come through it yet — and Square
+              will not let anyone add past sales, so an account created today
+              starts empty.
+            </p>
+            <p className="mt-3 text-sm text-dim">
+              Two ways forward. Ring up some sales in Square and they will
+              appear here, or start with sample sales to see how the whole
+              thing works.
+            </p>
+            <Link href="/onboarding/pos" className="btn btn-accent btn-sm mt-4">
+              Start with sample sales
+            </Link>
+          </div>
+
+          <p className="mt-6 text-sm text-faint">
+            You do not have to wait for this. It fills in on its own, and the
+            rest of the setup works without it.
           </p>
-          <p className="mt-3 text-sm text-dim">
-            Two ways forward. Ring up some sales in Square and they will appear
-            here, or start with sample sales to see how the whole thing works.
-          </p>
-          <Link
-            href="/onboarding/pos"
-            className="mt-4 inline-block rounded bg-link px-4 py-2 text-sm font-medium text-bg"
-          >
-            Start with sample sales
-          </Link>
+
+          <NextStep after={2} state={state} />
         </div>
-
-        <p className="mt-6 text-sm text-dim">
-          You do not have to wait for this. It fills in on its own, and the rest
-          of the setup works without it.
-        </p>
-
-        <NextStep after={2} state={state} />
       </div>
     );
   }
@@ -92,126 +102,123 @@ export default async function WastePage({
   const how = waste.how_we_got_this!;
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-12">
-      <p className="text-xs uppercase tracking-widest text-warn">
-        Estimate — not a measurement
-      </p>
-      <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">
-        <span className="tabular text-go">
+    <div className="wrap wrap-narrow py-8 sm:py-12">
+      <Back />
+
+      <div className="surface mt-4 p-6 sm:p-9">
+        <p className="eyebrow text-warn">Estimate — not a measurement</p>
+        <h1 className="display tabular mt-3">
           {money(waste.total_wasted_minor ?? 0, waste.currency ?? "INR")}
-        </span>
-      </h1>
-      <p className="mt-2 text-lg text-dim">
-        went in the bin over the last {waste.days_with_data} days.
-      </p>
-
-      {waste.worst_item && (
-        <p className="mt-6 rounded-xl border border-line bg-panel px-5 py-4 text-lg">
-          {waste.worst_item.sentence}
+        </h1>
+        <p className="lede mt-2">
+          went in the bin over the last {waste.days_with_data} days.
         </p>
-      )}
 
-      <section className="mt-10">
-        <h2 className="text-xs uppercase tracking-widest text-dim">
-          Where it goes
-        </h2>
-        <table className="mt-3 w-full text-sm">
-          <thead className="text-left text-dim">
-            <tr className="border-b border-line">
-              <th className="py-2 font-normal">Item</th>
-              <th className="py-2 text-right font-normal">Used</th>
-              <th className="py-2 text-right font-normal">Wasted</th>
-              <th className="py-2 text-right font-normal">Assumed</th>
-              <th className="py-2 text-right font-normal">Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(waste.items ?? []).map((i) => (
-              <tr key={i.sku} className="border-b border-line/60">
-                <td className="py-2">{i.name}</td>
-                <td className="tabular py-2 text-right text-dim">
-                  {i.used_qty}
-                  {i.unit}
-                </td>
-                <td className="tabular py-2 text-right">
-                  {i.wasted_qty}
-                  {i.unit}
-                </td>
-                <td className="tabular py-2 text-right text-dim">
-                  {(Number(i.spoilage_rate) * 100).toFixed(0)}%
-                </td>
-                <td className="tabular py-2 text-right">
-                  {i.priced ? (
-                    money(i.wasted_minor, waste.currency ?? "INR")
-                  ) : (
-                    <span className="text-dim" title="no reference price">
-                      —
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      {/* THE WORKING. This is what makes the headline defensible. */}
-      <section className="mt-10 rounded-xl border border-warn/30 bg-warn/5 p-5">
-        <h2 className="font-semibold text-warn">How we got this</h2>
-        <p className="mt-2 text-sm text-dim">{how.method}</p>
-        <ul className="mt-3 space-y-1 text-sm">
-          <li>
-            <span className="text-go">Measured:</span> {how.measured}
-          </li>
-          <li>
-            <span className="text-warn">Assumed:</span> {how.assumed}
-          </li>
-        </ul>
-        <div className="mt-4 flex flex-wrap gap-2 text-xs">
-          {Object.entries(how.bands).map(([k, v]) => (
-            <span
-              key={k}
-              className="rounded-full border border-line px-3 py-1 text-dim"
-            >
-              {k}: {v}
-            </span>
-          ))}
-        </div>
-
-        <form className="mt-5 flex flex-wrap items-center gap-2 text-sm">
-          <label htmlFor="rate" className="text-dim">
-            Know your real figure?
-          </label>
-          <input
-            id="rate"
-            name="rate"
-            type="number"
-            step="0.01"
-            min="0"
-            max="1"
-            defaultValue={rate ?? ""}
-            placeholder="0.06"
-            className="w-24 rounded-lg border border-line bg-bg px-3 py-1.5"
-          />
-          <button
-            type="submit"
-            className="rounded-lg border border-line px-3 py-1.5 hover:border-link"
-          >
-            Use mine
-          </button>
-        </form>
-
-        {how.items_with_no_reference_price.length > 0 && (
-          <p className="mt-4 text-xs text-dim">
-            No reference price for{" "}
-            {how.items_with_no_reference_price.join(", ")} — counted in
-            quantity, worth nothing in the total. We do not invent a price to
-            make the number bigger.
+        {waste.worst_item && (
+          <p className="surface-sunk mt-6 rounded-3xl px-5 py-4 text-[1.0625rem] leading-relaxed">
+            {waste.worst_item.sentence}
           </p>
         )}
-      </section>
 
-      <NextStep after={2} state={state} />
+        <section className="mt-10">
+          <h2 className="eyebrow">Where it goes</h2>
+          {/* Wide content scrolls inside its own box — the page never does. */}
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[28rem] text-sm">
+              <thead className="text-left text-faint">
+                <tr className="border-b border-line">
+                  <th className="py-2.5 font-medium">Item</th>
+                  <th className="py-2.5 text-right font-medium">Used</th>
+                  <th className="py-2.5 text-right font-medium">Wasted</th>
+                  <th className="py-2.5 text-right font-medium">Assumed</th>
+                  <th className="py-2.5 text-right font-medium">Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(waste.items ?? []).map((i) => (
+                  <tr key={i.sku} className="border-b border-line/60 last:border-b-0">
+                    <td className="py-2.5 font-medium">{i.name}</td>
+                    <td className="tabular py-2.5 text-right text-dim">
+                      {i.used_qty}
+                      {i.unit}
+                    </td>
+                    <td className="tabular py-2.5 text-right">
+                      {i.wasted_qty}
+                      {i.unit}
+                    </td>
+                    <td className="tabular py-2.5 text-right text-dim">
+                      {(Number(i.spoilage_rate) * 100).toFixed(0)}%
+                    </td>
+                    <td className="tabular py-2.5 text-right">
+                      {i.priced ? (
+                        money(i.wasted_minor, waste.currency ?? "INR")
+                      ) : (
+                        <span className="text-faint" title="no reference price">
+                          —
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* THE WORKING. This is what makes the headline defensible. */}
+        <section className="note note-warn mt-10 rounded-3xl p-5 sm:p-6">
+          <h2 className="font-semibold">How we got this</h2>
+          <p className="mt-2 text-dim">{how.method}</p>
+          <ul className="mt-3 space-y-1.5 text-sm">
+            <li>
+              <span className="font-medium text-go">Measured:</span>{" "}
+              <span className="text-dim">{how.measured}</span>
+            </li>
+            <li>
+              <span className="font-medium">Assumed:</span>{" "}
+              <span className="text-dim">{how.assumed}</span>
+            </li>
+          </ul>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {Object.entries(how.bands).map(([k, v]) => (
+              <span key={k} className="chip text-xs">
+                {k}: {v}
+              </span>
+            ))}
+          </div>
+
+          <form className="mt-5 flex flex-wrap items-center gap-2 text-sm">
+            <label htmlFor="rate" className="text-dim">
+              Know your real figure?
+            </label>
+            <input
+              id="rate"
+              name="rate"
+              type="number"
+              step="0.01"
+              min="0"
+              max="1"
+              defaultValue={rate ?? ""}
+              placeholder="0.06"
+              className="field field-sm tabular w-24"
+            />
+            <button type="submit" className="btn btn-quiet btn-sm">
+              Use mine
+            </button>
+          </form>
+
+          {how.items_with_no_reference_price.length > 0 && (
+            <p className="mt-4 text-xs text-dim">
+              No reference price for{" "}
+              {how.items_with_no_reference_price.join(", ")} — counted in
+              quantity, worth nothing in the total. We do not invent a price to
+              make the number bigger.
+            </p>
+          )}
+        </section>
+
+        <NextStep after={2} state={state} />
+      </div>
     </div>
   );
 }
@@ -224,19 +231,19 @@ function Problem({
   state: OnboardingState;
 }) {
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12">
-      <Link href="/onboarding" className="text-sm text-link underline">
-        ← Back to setup
-      </Link>
-      <h1 className="mt-4 text-2xl font-bold text-stop">That did not work</h1>
-      <p className="mt-3 text-dim">{message}</p>
-      <p className="mt-4 text-sm text-dim">
-        The web app and the API are deployed separately. If the API is down,
-        this page has nothing to show — which is why it says so rather than
-        rendering an empty screen.
-      </p>
-      {/* Even the failure branch goes somewhere. */}
-      <NextStep after={2} state={state} />
+    <div className="wrap wrap-narrow py-8 sm:py-12">
+      <Back />
+      <div className="surface mt-4 p-6 sm:p-9">
+        <h1 className="h1 text-stop">That did not work</h1>
+        <p className="mt-3 text-dim">{message}</p>
+        <p className="mt-4 text-sm text-faint">
+          The web app and the API are deployed separately. If the API is down,
+          this page has nothing to show — which is why it says so rather than
+          rendering an empty screen.
+        </p>
+        {/* Even the failure branch goes somewhere. */}
+        <NextStep after={2} state={state} />
+      </div>
     </div>
   );
 }

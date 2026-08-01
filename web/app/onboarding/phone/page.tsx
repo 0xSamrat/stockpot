@@ -2,7 +2,7 @@ import { requireKitchen } from "@/lib/session";
 import StepFrame from "../StepFrame";
 import LinkPhone from "./LinkPhone";
 
-export const metadata = { title: "Stockpot — link your phone" };
+export const metadata = { title: "Link your phone" };
 export const dynamic = "force-dynamic";
 
 export default async function PhonePage() {

@@ -1,10 +1,11 @@
 import Link from "next/link";
 
+import { ArrowRight, Check } from "@/components/icons";
 import { api, money, type OnboardingStep, type Waste } from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
 import { nextTask, PAYMENT_HREF, PAYMENT_STEP, progress, TASKS } from "@/lib/steps";
 
-export const metadata = { title: "Stockpot — set up your kitchen" };
+export const metadata = { title: "Set up your kitchen" };
 export const dynamic = "force-dynamic";
 
 /*
@@ -46,28 +47,29 @@ export default async function OnboardingPage() {
   const payment = state.steps.find((s) => s.step === PAYMENT_STEP);
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12">
-      <h1 className="text-3xl font-bold">Set up {kitchen.name}</h1>
+    <div className="wrap wrap-narrow py-8 sm:py-12">
+      <p className="eyebrow">Setting up</p>
+      <h1 className="h1 mt-1">{kitchen.name}</h1>
 
-      <div className="mt-4 flex items-center gap-3">
+      <div className="mt-5 flex items-center gap-3">
         <div
-          className="h-1.5 flex-1 overflow-hidden rounded-full bg-line"
+          className="h-2 flex-1 overflow-hidden rounded-full bg-edge/60"
           role="progressbar"
           aria-valuenow={done}
           aria-valuemin={0}
           aria-valuemax={total}
         >
           <div
-            className="h-full rounded-full bg-go transition-all"
+            className="h-full rounded-full bg-accent transition-all"
             style={{ width: `${(done / total) * 100}%` }}
           />
         </div>
-        <span className="shrink-0 text-sm text-dim">
+        <span className="tabular shrink-0 text-sm font-medium text-dim">
           {done} of {total} done
         </span>
       </div>
 
-      <p className="mt-4 text-dim">
+      <p className="mt-3 text-dim">
         {finished
           ? "All done. Your agent is trading."
           : waitingForSales
@@ -83,25 +85,18 @@ export default async function OnboardingPage() {
           with an empty page and no explanation. Say it once, at the top,
           with the one action that unblocks it. */}
       {waitingForSales && (
-        <div className="mt-6 rounded-lg border border-warn/40 bg-warn/10 p-5">
-          <p className="font-medium text-warn">
+        <div className="note note-warn mt-6 rounded-3xl p-5">
+          <p className="font-semibold">
             Your till is connected, but nothing has come through it yet
           </p>
-          <p className="mt-2 text-sm text-dim">
+          <p className="mt-2 text-dim">
             Stockpot builds everything — what you use, what you waste, what you
-            can spare — out of sales you have actually made. Until some arrive
-            there are no ingredients to count and nothing for your agent to
-            work with.
+            can spare — out of sales you have actually made. Square cannot
+            backdate sales, so an account made today starts empty. Ring some up
+            and they appear here on their own — or use sample sales to see the
+            whole thing working now.
           </p>
-          <p className="mt-2 text-sm text-dim">
-            Square cannot backdate sales, so an account made today starts empty.
-            Ring some up and they appear here on their own — or use sample sales
-            to see the whole thing working now.
-          </p>
-          <Link
-            href="/onboarding/pos"
-            className="mt-4 inline-block rounded bg-link px-4 py-2 text-sm font-medium text-bg"
-          >
+          <Link href="/onboarding/pos" className="btn btn-primary btn-sm mt-4">
             Start with sample sales
           </Link>
         </div>
@@ -117,33 +112,29 @@ export default async function OnboardingPage() {
               key={task.step}
               className={
                 isNext
-                  ? "rounded-lg border border-link bg-panel p-5"
-                  : "rounded-lg border border-line bg-panel/50 px-5 py-4"
+                  ? "surface rounded-3xl border-accent/40 p-5 shadow-lg sm:p-6"
+                  : "surface-sunk rounded-3xl px-5 py-4"
               }
             >
-              <div className="flex items-start gap-3">
+              <div className="flex items-start gap-4">
                 <span
-                  className={
+                  className={`mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-full text-sm font-bold ${
                     step.done
-                      ? "mt-0.5 font-bold text-go"
+                      ? "bg-(--c-go-soft) text-go"
                       : isNext
-                        ? "mt-0.5 font-bold text-link"
-                        : "mt-0.5 text-dim"
-                  }
+                        ? "bg-accent text-on-accent"
+                        : "bg-edge/50 text-faint"
+                  }`}
                   aria-hidden
                 >
-                  {step.done ? "✓" : isNext ? "→" : i + 1}
+                  {step.done ? <Check className="h-4 w-4" /> : i + 1}
                 </span>
 
-                <div className="flex-1">
-                  <p
-                    className={
-                      step.done || isNext ? "font-medium" : "font-medium text-dim"
-                    }
-                  >
+                <div className="min-w-0 flex-1">
+                  <p className={`font-semibold ${step.done || isNext ? "" : "text-dim"}`}>
                     {step.name}
                     {task.optional && (
-                      <span className="ml-2 text-xs font-normal text-dim">
+                      <span className="ml-2 text-xs font-normal text-faint">
                         optional
                       </span>
                     )}
@@ -153,7 +144,9 @@ export default async function OnboardingPage() {
                   )}
                   {isNext && (
                     <p className="mt-2 text-sm text-dim">
-                      <span className="text-ink">What happens next:</span>{" "}
+                      <span className="font-medium text-ink">
+                        What happens next:
+                      </span>{" "}
                       {task.after}
                     </p>
                   )}
@@ -171,8 +164,8 @@ export default async function OnboardingPage() {
                   href={task.href}
                   className={
                     isNext
-                      ? "shrink-0 rounded bg-link px-4 py-2 text-sm font-medium text-bg"
-                      : "shrink-0 self-center text-sm text-link underline"
+                      ? "btn btn-accent btn-sm shrink-0"
+                      : "a-quiet shrink-0 self-center text-sm"
                   }
                 >
                   {step.done ? "change" : task.action}
@@ -183,10 +176,10 @@ export default async function OnboardingPage() {
                   optional. No state is stored — skipping is just going on to
                   the next thing, and this stays available afterwards. */}
               {isNext && task.optional && (
-                <p className="mt-3 pl-8 text-sm">
+                <p className="mt-3 pl-12 text-sm">
                   <Link
                     href={TASKS[i + 1]?.href ?? "/market"}
-                    className="text-dim underline"
+                    className="a-quiet"
                   >
                     Skip for now
                   </Link>
@@ -203,21 +196,20 @@ export default async function OnboardingPage() {
         {waste?.ready ? (
           <Link
             href="/onboarding/waste"
-            className="block rounded-lg border border-warn/40 bg-warn/10 p-5 hover:border-warn"
+            className="surface surface-hover block rounded-3xl p-6"
           >
-            <p className="text-xs uppercase tracking-widest text-warn">
-              Estimate — not a measurement
-            </p>
-            <p className="mt-2 text-2xl font-bold">
+            <p className="eyebrow text-warn">Estimate — not a measurement</p>
+            <p className="tabular mt-2 text-4xl font-bold tracking-tight">
               {money(waste.total_wasted_minor ?? 0, waste.currency ?? "INR")}
             </p>
-            <p className="mt-1 text-sm text-dim">
-              went in the bin over {waste.days_with_data} days. See the working →
+            <p className="mt-1.5 flex items-center gap-1.5 text-sm text-dim">
+              went in the bin over {waste.days_with_data} days. See the working
+              <ArrowRight className="h-3.5 w-3.5" />
             </p>
           </Link>
         ) : (
-          <div className="rounded-lg border border-line bg-panel/50 p-5">
-            <p className="font-medium">Your waste number</p>
+          <div className="surface-sunk rounded-3xl p-6">
+            <p className="font-semibold">Your waste number</p>
             <p className="mt-1 text-sm text-dim">
               {byId.get(1)?.done
                 ? "Nothing has come through from your till yet. It appears here on its own once it does."
@@ -226,7 +218,7 @@ export default async function OnboardingPage() {
             {byId.get(1)?.done && (
               <Link
                 href="/onboarding/pos"
-                className="mt-3 inline-block text-sm text-link underline"
+                className="a-accent mt-3 inline-block text-sm"
               >
                 No sales in your till? Start with sample sales instead
               </Link>
@@ -242,18 +234,21 @@ export default async function OnboardingPage() {
           the go-live screen where it explains itself; this is where you come
           back to change it. */}
       <section className="mt-8">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-dim">
-          Already handled for you
-        </h2>
-        <dl className="mt-3 divide-y divide-line rounded-lg border border-line">
+        <h2 className="eyebrow">Already handled for you</h2>
+        <dl className="surface-sunk rows mt-3 rounded-3xl">
           {facts.map((f: OnboardingStep) => (
-            <div key={f.step} className="flex items-baseline gap-4 px-5 py-3">
-              <dt className="w-36 shrink-0 text-sm">{f.name}</dt>
-              <dd className="flex-1 text-sm text-dim">{f.detail}</dd>
+            <div
+              key={f.step}
+              className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-3.5 sm:flex-nowrap"
+            >
+              <dt className="w-full shrink-0 text-sm font-semibold sm:w-36">
+                {f.name}
+              </dt>
+              <dd className="min-w-0 flex-1 text-sm text-dim">{f.detail}</dd>
               {f.step === 6 && (
                 <Link
                   href="/onboarding/spending-limit"
-                  className="shrink-0 text-sm text-link underline"
+                  className="a-accent shrink-0 text-sm"
                 >
                   change
                 </Link>
@@ -262,17 +257,16 @@ export default async function OnboardingPage() {
           ))}
 
           {payment && (
-            <div className="flex items-baseline gap-4 px-5 py-3">
-              <dt className="w-36 shrink-0 text-sm">How you pay</dt>
-              <dd className="flex-1 text-sm text-dim">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-3.5 sm:flex-nowrap">
+              <dt className="w-full shrink-0 text-sm font-semibold sm:w-36">
+                How you pay
+              </dt>
+              <dd className="min-w-0 flex-1 text-sm text-dim">
                 {payment.done
                   ? payment.detail
                   : "Only needed if you buy. Selling needs no card."}
               </dd>
-              <Link
-                href={PAYMENT_HREF}
-                className="shrink-0 text-sm text-link underline"
-              >
+              <Link href={PAYMENT_HREF} className="a-accent shrink-0 text-sm">
                 {payment.done ? "change" : "set up"}
               </Link>
             </div>
@@ -280,16 +274,15 @@ export default async function OnboardingPage() {
         </dl>
       </section>
 
-      <Link
-        href="/market"
-        className={
-          finished
-            ? "mt-8 inline-block rounded bg-link px-4 py-2 font-medium text-bg"
-            : "mt-8 inline-block text-sm text-link underline"
-        }
-      >
-        {finished ? "Go to the market" : "Skip for now and see the market"}
-      </Link>
+      <div className="mt-8">
+        <Link
+          href="/market"
+          className={finished ? "btn btn-accent" : "a-quiet text-sm"}
+        >
+          {finished ? "Go to the market" : "Skip for now and see the market"}
+          {finished && <ArrowRight className="h-4 w-4" />}
+        </Link>
+      </div>
     </div>
   );
 }
