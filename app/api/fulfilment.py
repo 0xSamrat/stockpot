@@ -1,0 +1,455 @@
+"""Handover and payment — the part where money moves.
+
+THE ROLES ARE THE WHOLE POINT. Each of these has exactly one legitimate
+caller, and they are not the same one:
+
+    enroute   SELLER   they are the one setting off
+    verify    SELLER   they type the code the BUYER tells them, which is the
+                       only proof they are physically standing there
+    inspect   BUYER    they are the one looking at the food
+    charge    SELLER   asking to be paid for what was accepted
+
+Get these backwards and the whole scheme is theatre:
+  - if the BUYER could verify the code, it proves nothing — they already know
+    it, so no handover is demonstrated
+  - if the SELLER could inspect, they would accept their own delivery in full
+    every time
+
+Both are enforced here and both have a test.
+
+⚠️ The plaintext code is returned to the BUYER and to nobody else. No endpoint
+here ever gives it to the seller — that would defeat the entire mechanism.
+"""
+
+from __future__ import annotations
+
+import uuid
+from decimal import Decimal
+
+import structlog
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import current_restaurant
+from app.clients.prava import HttpPravaClient, PravaError
+from app.config import get_settings
+from app.db import get_session
+from app.delivery import (
+    DeliveryError,
+    Outcome,
+    mark_enroute,
+    record_inspection,
+    verify_delivery_code,
+)
+from app.exchange.state import ListingStatus
+from app.models import (
+    Bid,
+    Charge,
+    Delivery,
+    DeliveryCode,
+    Listing,
+    Mandate,
+    Restaurant,
+)
+from app.notify import send_charged, send_enroute
+from app.settlement import (
+    SettlementError,
+    bind_mandate,
+    charge_for_delivery,
+    open_authorisation,
+)
+
+log = structlog.get_logger("app.api.fulfilment")
+
+router = APIRouter(prefix="/fulfilment", tags=["fulfilment"])
+
+
+class VerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=4, max_length=20)
+
+
+class InspectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Outcome
+    accepted_qty: Decimal = Field(default=Decimal(0), ge=0)
+
+
+async def _parties(
+    session: AsyncSession, listing_id: uuid.UUID
+) -> tuple[Listing, uuid.UUID, uuid.UUID]:
+    """Return the listing plus who is SELLING and who is BUYING.
+
+    They swap depending on the auction kind, and getting that backwards would
+    hand every role check to the wrong party:
+
+        SURPLUS   the poster is selling, the winner is buying
+        SHORTAGE  the poster is buying,  the winner is selling
+    """
+    listing = await session.get(Listing, listing_id)
+    if listing is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such listing")
+    if listing.winner_bid_id is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "this listing has no winner yet — nothing to deliver",
+        )
+    winner = await session.get(Bid, listing.winner_bid_id)
+    if winner is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "winning bid is missing")
+
+    if listing.kind == "SURPLUS":
+        return listing, listing.restaurant_id, winner.restaurant_id
+    return listing, winner.restaurant_id, listing.restaurant_id
+
+
+def _require(actual: uuid.UUID, expected: uuid.UUID, role: str) -> None:
+    if actual != expected:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"only the {role} can do this")
+
+
+@router.get("/{listing_id}")
+async def state(
+    listing_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """Where this handover has got to. Visible to both parties."""
+    listing, seller_id, buyer_id = await _parties(session, listing_id)
+    if me.id not in (seller_id, buyer_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "you are not part of this trade")
+
+    code_row = await session.get(DeliveryCode, listing_id)
+    delivery = (
+        await session.execute(select(Delivery).where(Delivery.listing_id == listing_id))
+    ).scalar_one_or_none()
+    winner = await session.get(Bid, listing.winner_bid_id)
+    seller = await session.get(Restaurant, seller_id)
+    buyer = await session.get(Restaurant, buyer_id)
+    charge = (
+        await session.execute(select(Charge).where(Charge.listing_id == listing_id))
+    ).scalar_one_or_none()
+
+    return {
+        "listing_id": str(listing.id),
+        "status": listing.status,
+        "kind": listing.kind,
+        "qty": str(listing.qty),
+        "unit": listing.unit,
+        "currency": listing.currency,
+        "winning_price_minor": winner.price_minor if winner else None,
+        "seller": {"id": str(seller_id), "name": seller.name if seller else "?"},
+        "buyer": {"id": str(buyer_id), "name": buyer.name if buyer else "?"},
+        "your_role": "seller" if me.id == seller_id else "buyer",
+        "code_issued": code_row is not None,
+        "attempts_used": code_row.attempts if code_row else 0,
+        "code_accepted": bool(code_row and code_row.used_at),
+        "window_closes_at": (
+            code_row.window_closes_at.isoformat()
+            if code_row and code_row.window_closes_at
+            else None
+        ),
+        "enroute": bool(delivery and delivery.enroute_at),
+        "outcome": delivery.outcome if delivery else None,
+        "accepted_qty": str(delivery.accepted_qty)
+        if delivery and delivery.accepted_qty
+        else None,
+        "charge": (
+            {
+                "status": charge.status,
+                "amount_minor": charge.amount_minor,
+                "currency": charge.currency,
+                "failure_reason": charge.failure_reason,
+            }
+            if charge
+            else None
+        ),
+    }
+
+
+@router.get("/{listing_id}/code")
+async def my_code(
+    listing_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """The BUYER's code.
+
+    ⚠️ The plaintext is never stored, so it cannot be re-read — only its keyed
+    hash is kept. This re-issues instead, which is safe because re-issuing does
+    NOT reset the attempt counter (adversarial finding C1).
+
+    Never available to the seller. That is the entire mechanism.
+    """
+    _listing, seller_id, buyer_id = await _parties(session, listing_id)
+    _require(me.id, buyer_id, "buyer")
+
+    from app.delivery import issue_code
+
+    code = await issue_code(session, listing_id=listing_id)
+    await session.commit()
+    log.info("fulfilment.code_shown_to_buyer", listing_id=str(listing_id))
+    return {"code": code, "tell_this_to_the_seller_in_person": True}
+
+
+@router.post("/{listing_id}/enroute")
+async def enroute(
+    listing_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """SELLER sets off. Opens the 2-hour window."""
+    _listing, seller_id, _buyer_id = await _parties(session, listing_id)
+    _require(me.id, seller_id, "seller")
+
+    try:
+        delivery = await mark_enroute(session, listing_id=listing_id)
+    except DeliveryError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    await session.commit()
+
+    seller = await session.get(Restaurant, seller_id)
+    await send_enroute(
+        session,
+        buyer_id=_buyer_id,
+        listing_id=listing_id,
+        seller_name=seller.name if seller else "the seller",
+    )
+    await session.commit()
+
+    code_row = await session.get(DeliveryCode, listing_id)
+    return {
+        "enroute_at": delivery.enroute_at.isoformat() if delivery.enroute_at else None,
+        "window_closes_at": (
+            code_row.window_closes_at.isoformat()
+            if code_row and code_row.window_closes_at
+            else None
+        ),
+    }
+
+
+@router.post("/{listing_id}/verify")
+async def verify(
+    listing_id: uuid.UUID,
+    body: VerifyRequest,
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """SELLER types the code the buyer just told them.
+
+    Seller-only on purpose. A buyer entering their own code proves nothing —
+    the point is that only someone standing in front of them can learn it.
+    """
+    _listing, seller_id, _buyer_id = await _parties(session, listing_id)
+    _require(me.id, seller_id, "seller")
+
+    result = await verify_delivery_code(session, listing_id=listing_id, code=body.code)
+    await session.commit()
+
+    return {
+        "ok": result.ok,
+        "result": str(result.result),
+        "reason": result.reason,
+        "attempts_remaining": result.attempts_remaining,
+    }
+
+
+@router.post("/{listing_id}/inspect")
+async def inspect(
+    listing_id: uuid.UUID,
+    body: InspectRequest,
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """BUYER says what actually turned up.
+
+    Buyer-only on purpose. A seller who could inspect would accept their own
+    delivery in full every time.
+    """
+    _listing, _seller_id, buyer_id = await _parties(session, listing_id)
+    _require(me.id, buyer_id, "buyer")
+
+    try:
+        delivery = await record_inspection(
+            session,
+            listing_id=listing_id,
+            outcome=body.outcome,
+            accepted_qty=body.accepted_qty,
+        )
+    except DeliveryError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    await session.commit()
+
+    return {
+        "outcome": delivery.outcome,
+        "accepted_qty": str(delivery.accepted_qty),
+        "next": "charge" if delivery.outcome != Outcome.REJECTED else "nothing to pay",
+    }
+
+
+@router.post("/{listing_id}/charge")
+async def charge(
+    listing_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """Charge for what was accepted. Idempotent — call it as often as you like.
+
+    ⚠️ WHICH CLIENT RAN IS ALWAYS REPORTED. A demo that quietly fakes a payment
+    while narrating a real one is the single worst thing this project could do.
+    The real client is used only when Prava is configured AND a mandate is
+    actually bound to this listing; otherwise the recorded-fixture fake runs
+    and the response says so.
+    """
+    _listing, seller_id, _buyer_id = await _parties(session, listing_id)
+    _require(me.id, seller_id, "seller")
+
+    settings = get_settings()
+    mandate = (
+        await session.execute(select(Mandate).where(Mandate.listing_id == listing_id))
+    ).scalar_one_or_none()
+
+    live = bool(
+        settings.prava_secret_key
+        and settings.prava_base_url
+        and mandate
+        and mandate.prava_mandate_id
+    )
+
+    if live:
+        client = HttpPravaClient()
+    else:
+        from app.clients.prava.fake import FakePravaClient
+
+        client = FakePravaClient(cap_minor=mandate.cap_minor if mandate else 10**9)
+
+    # No authorisation yet? Open one now.
+    #
+    # With the real Prava this CANNOT be automatic — it needs the owner's
+    # passkey, which nobody can do mid-charge. So we return the URL and stop.
+    # With the fake it is instant, which is what makes the demo drivable.
+    if mandate is None or not mandate.prava_mandate_id:
+        winner = await session.get(Bid, _listing.winner_bid_id)
+        cap = winner.price_minor if winner else 0
+        owner_user_id = f"stockpot-{_buyer_id}"
+        try:
+            _row, approve_url = await open_authorisation(
+                session,
+                client,
+                listing_id=listing_id,
+                owner_user_id=owner_user_id,
+                owner_email=settings.owner_email or "owner@example.com",
+                cap_minor=cap,
+                currency=_listing.currency,
+            )
+            if live:
+                await client.aclose()
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    {
+                        "message": "the buyer must authorise this spend first",
+                        "approve_url": approve_url,
+                        "cap_minor": cap,
+                    },
+                )
+            await bind_mandate(
+                session, client, listing_id=listing_id, owner_user_id=owner_user_id
+            )
+        except SettlementError as exc:
+            await client.aclose()
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+    try:
+        outcome = await charge_for_delivery(session, client, listing_id=listing_id)
+    except SettlementError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except PravaError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    finally:
+        await client.aclose()
+    await session.commit()
+
+    delivery = (
+        await session.execute(select(Delivery).where(Delivery.listing_id == listing_id))
+    ).scalar_one_or_none()
+    winner_bid = await session.get(Bid, _listing.winner_bid_id)
+    await send_charged(
+        session,
+        buyer_id=_buyer_id,
+        listing_id=listing_id,
+        amount_minor=outcome.charge.amount_minor,
+        currency=outcome.charge.currency,
+        ordered_qty=str(_listing.qty),
+        accepted_qty=str(delivery.accepted_qty) if delivery else str(_listing.qty),
+        unit=_listing.unit,
+        full_price_minor=winner_bid.price_minor if winner_bid else 0,
+    )
+    await session.commit()
+
+    log.info(
+        "fulfilment.charged",
+        listing_id=str(listing_id),
+        live=live,
+        amount_minor=outcome.charge.amount_minor,
+        status=outcome.charge.status,
+    )
+    return {
+        "status": outcome.charge.status,
+        "amount_minor": outcome.charge.amount_minor,
+        "currency": outcome.charge.currency,
+        "already_existed": outcome.already_existed,
+        "called_prava": outcome.called_prava,
+        # Say it plainly, every time.
+        "payment_client": "prava-live" if live else "recorded-fixture-fake",
+        "failure_reason": outcome.charge.failure_reason,
+    }
+
+
+@router.get("")
+async def my_trades(
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> list[dict]:
+    """Won auctions this restaurant is party to, newest first."""
+    rows = (
+        (
+            await session.execute(
+                select(Listing)
+                .where(
+                    Listing.status.in_([ListingStatus.CLOSED, ListingStatus.SETTLED]),
+                    Listing.winner_bid_id.is_not(None),
+                )
+                .order_by(Listing.created_at.desc())
+                .limit(25)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    out = []
+    for listing in rows:
+        winner = await session.get(Bid, listing.winner_bid_id)
+        if winner is None:
+            continue
+        seller_id, buyer_id = (
+            (listing.restaurant_id, winner.restaurant_id)
+            if listing.kind == "SURPLUS"
+            else (winner.restaurant_id, listing.restaurant_id)
+        )
+        if me.id not in (seller_id, buyer_id):
+            continue
+        out.append(
+            {
+                "listing_id": str(listing.id),
+                "kind": listing.kind,
+                "qty": str(listing.qty),
+                "unit": listing.unit,
+                "price_minor": winner.price_minor,
+                "your_role": "seller" if me.id == seller_id else "buyer",
+            }
+        )
+    return out
