@@ -388,6 +388,60 @@ async def test_clicking_sample_twice_does_not_double_the_history(signed_up, clie
     assert second.json()["starter_history"]["created"] is False
 
 
+async def test_sample_data_does_not_tick_the_stock_count_for_you(signed_up, client):
+    """FOUND WALKING THE FLOW. Sample sales write stock as well as orders, so
+    'count what is on your shelf' ticked for a shelf nobody had looked at —
+    and the guided setup then skipped that screen entirely."""
+    await client.post(
+        "/onboarding/pos", json={"provider": "sample"}, headers=signed_up["headers"]
+    )
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    step_five = next(s for s in state["steps"] if s["step"] == 5)
+    assert step_five["done"] is False, "nobody counted this shelf"
+
+
+async def test_counting_the_shelf_yourself_does_tick_it(signed_up, client):
+    await client.post(
+        "/onboarding/pos", json={"provider": "sample"}, headers=signed_up["headers"]
+    )
+    res = await client.post(
+        "/stock/count",
+        json={"counts": [{"sku": "paneer", "qty": 40}]},
+        headers=signed_up["headers"],
+    )
+    assert res.status_code == 200, res.text
+
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    step_five = next(s for s in state["steps"] if s["step"] == 5)
+    assert step_five["done"] is True
+
+
+async def test_going_live_needs_a_shelf_someone_actually_counted(signed_up, client):
+    """Sample stock is a guess by definition, and this guard exists to stop
+    real money going out against a guess."""
+    await client.post(
+        "/onboarding/pos", json={"provider": "sample"}, headers=signed_up["headers"]
+    )
+    refused = await client.post(
+        "/onboarding/shadow-mode",
+        json={"watching": False},
+        headers=signed_up["headers"],
+    )
+    assert refused.status_code == 409
+
+    await client.post(
+        "/stock/count",
+        json={"counts": [{"sku": "paneer", "qty": 40}]},
+        headers=signed_up["headers"],
+    )
+    allowed = await client.post(
+        "/onboarding/shadow-mode",
+        json={"watching": False},
+        headers=signed_up["headers"],
+    )
+    assert allowed.status_code == 200
+
+
 async def test_connecting_square_without_a_token_is_refused(signed_up, client):
     res = await client.post(
         "/onboarding/pos", json={"provider": "square"}, headers=signed_up["headers"]

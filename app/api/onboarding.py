@@ -309,11 +309,17 @@ async def state(
         .scalars()
         .first()
     )
+    # ⚠️ ONLY STOCK A PERSON COUNTED. Starting with sample sales writes stock
+    # too, so this used to tick "count what is on your shelf" for a shelf
+    # nobody had looked at — and the guided setup then skipped that screen.
     has_stock = (
         await session.execute(
             select(func.count())
             .select_from(StockSnapshot)
-            .where(StockSnapshot.restaurant_id == me.id)
+            .where(
+                StockSnapshot.restaurant_id == me.id,
+                StockSnapshot.source == "counted",
+            )
         )
     ).scalar_one() > 0
     contact = (
@@ -533,7 +539,13 @@ async def set_shadow_mode(
             await session.execute(
                 select(func.count())
                 .select_from(StockSnapshot)
-                .where(StockSnapshot.restaurant_id == me.id)
+                .where(
+                    StockSnapshot.restaurant_id == me.id,
+                    # ⚠️ COUNTED, not merely present. Sample stock is a guess
+                    # by definition, and this guard exists precisely to stop
+                    # real money going out against a guess.
+                    StockSnapshot.source == "counted",
+                )
             )
         ).scalar_one()
         == 0

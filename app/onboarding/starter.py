@@ -146,6 +146,10 @@ async def give_starter_history(
                 qty=qty,
                 expires_on=today + timedelta(days=int(shelf)),
                 taken_at=datetime.now(UTC),
+                # ⚠️ NOBODY LOOKED AT A SHELF FOR THIS. Marked so onboarding
+                # does not tick "count what is on your shelf" on the owner's
+                # behalf — which it did, and which then skipped that screen.
+                source="generated",
             )
         )
     await session.flush()

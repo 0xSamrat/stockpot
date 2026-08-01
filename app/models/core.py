@@ -196,7 +196,25 @@ class StockSnapshot(Base):
         TZDateTime, nullable=False, server_default=func.now(), index=True
     )
 
-    __table_args__ = (CheckConstraint("qty >= 0", name="qty_nonneg"),)
+    # Did a PERSON count this, or did we make it up?
+    #
+    # ⚠️ THIS IS WHAT KEEPS "count what is on your shelf" HONEST. Starting
+    # with sample sales writes stock too, so onboarding ticked the counting
+    # step for a shelf nobody had looked at — and the guided flow then skipped
+    # that screen entirely. Only 'counted' rows come from POST /stock/count.
+    #
+    # Defaults to 'counted' so every existing row keeps its current meaning;
+    # generated stock has to say so deliberately.
+    source: Mapped[str] = mapped_column(
+        Text, nullable=False, default="counted", server_default=text("'counted'")
+    )
+
+    __table_args__ = (
+        CheckConstraint("qty >= 0", name="qty_nonneg"),
+        CheckConstraint(
+            "source IN ('counted', 'generated')", name="stock_source_known"
+        ),
+    )
 
 
 class OrderRaw(Base):
