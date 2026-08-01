@@ -41,5 +41,19 @@ grep -q "ENCRYPTION_KEY=." .env 2>/dev/null \
 curl -sS -m 8 "localhost:${PORT}/judge/items" 2>/dev/null | grep -q '"items"' \
   && ok "judge mode responding" || bad "judge mode not responding"
 
+# ⚠️ WHICH BRAIN IS ACTUALLY RUNNING?
+#
+# Recording a demo in the wrong mode is silent and unrecoverable — you find out
+# when you watch it back. Worse, `rules` is a TEST DOUBLE, and narrating it as
+# an AI is the kind of claim that unravels in Q&A.
+MODE=$(curl -sS -m 8 "localhost:${PORT}/health" 2>/dev/null \
+  | python3 -c "import sys,json; print(json.load(sys.stdin).get('agent_mode','?'))" 2>/dev/null)
+case "$MODE" in
+  tools)  ok "agents: asking checks out loud (AGENT_MODE=tools)" ;;
+  single) ok "agents: one model call (AGENT_MODE=single) — no visible tool calls" ;;
+  rules)  bad "agents: RULES ONLY — a test double, not an AI. Say so if you record this." ;;
+  *)      bad "could not read the agent mode" ;;
+esac
+
 printf '\n  %s passed, %s failed\n\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1

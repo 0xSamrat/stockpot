@@ -159,6 +159,8 @@ async def health() -> JSONResponse:
         "redis": "ok" if redis_ok else "down",
         "env": settings.env,
         "currency": settings.currency,
+        # So `make check` can refuse to let you record in the wrong mode.
+        "agent_mode": settings.agent_mode if settings.openai_api_key else "rules",
         "integrations": settings.integrations(),
     }
     if db_err:

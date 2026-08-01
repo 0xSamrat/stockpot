@@ -181,6 +181,16 @@ def test_the_prompt_only_contains_what_agentcontext_allows():
 # ==========================================================================
 
 
+@pytest.fixture(autouse=True)
+def _pin_the_agent_mode(monkeypatch):
+    """Tests must not inherit whatever AGENT_MODE the developer is demoing
+    with. Without this, setting AGENT_MODE=tools in .env silently changes what
+    these assert — a suite that passes on one laptop and fails on another."""
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "agent_mode", "single")
+
+
 def test_with_no_key_the_agents_use_rules(monkeypatch):
     from app.agents import build_deliberator
     from app.agents.rules import RuleDeliberator
@@ -196,6 +206,7 @@ def test_with_a_key_the_agents_use_the_model(monkeypatch):
     from app.config import get_settings
 
     monkeypatch.setattr(get_settings(), "openai_api_key", "sk-test-not-real")
+    monkeypatch.setattr(get_settings(), "agent_mode", "single")
 
     d = build_deliberator()
     assert isinstance(d, OpenAIDeliberator)
@@ -221,3 +232,26 @@ def test_both_sides_of_the_market_are_explained_correctly(kind):
     else:
         assert "We would be SELLING" in prompt
         assert "VERDICT ON SUPPLY" in prompt
+
+
+def test_agent_mode_tools_gets_the_tool_calling_deliberator(monkeypatch):
+    from app.agents import build_deliberator
+    from app.agents.toolcall import ToolCallingDeliberator
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "openai_api_key", "sk-test-not-real")
+    monkeypatch.setattr(get_settings(), "agent_mode", "tools")
+
+    assert isinstance(build_deliberator(), ToolCallingDeliberator)
+
+
+def test_agent_mode_rules_overrides_even_a_valid_key(monkeypatch):
+    """A way to go offline and free without deleting the key."""
+    from app.agents import build_deliberator
+    from app.agents.rules import RuleDeliberator
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "openai_api_key", "sk-test-not-real")
+    monkeypatch.setattr(get_settings(), "agent_mode", "rules")
+
+    assert isinstance(build_deliberator(), RuleDeliberator)
