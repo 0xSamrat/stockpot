@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+
+import { ArrowRight, Chat, Check, Spark } from "@/components/icons";
 import { money } from "@/lib/api";
 
 /*
@@ -82,15 +84,23 @@ export default function JudgePage() {
   const passes = decisions.filter((d) => !d.price_minor);
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-10">
-      <h1 className="text-3xl font-bold">You are Judge&apos;s Cafe.</h1>
-      <p className="mt-2 text-dim">
-        Tell the market what you have run out of. Six kitchens will decide for
-        themselves whether to help.
-      </p>
+    <div className="wrap wrap-narrow py-10 sm:py-14">
+      <div className="text-center">
+        <div className="chip mx-auto">
+          <Spark className="h-3.5 w-3.5 text-accent" />
+          No account needed — this is the live market
+        </div>
+        <h1 className="display mt-5">
+          You are <span className="text-accent">Judge&apos;s Cafe.</span>
+        </h1>
+        <p className="lede mx-auto mt-4 max-w-lg">
+          Tell the market what you have run out of. Six kitchens will decide
+          for themselves whether to help — and tell you why.
+        </p>
+      </div>
 
       <form
-        className="mt-6 flex flex-wrap gap-2"
+        className="surface mt-8 flex flex-col gap-2 p-2.5 sm:flex-row"
         onSubmit={(e) => {
           e.preventDefault();
           if (text.trim()) void ask(text.trim());
@@ -100,18 +110,19 @@ export default function JudgePage() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="I just ran out of paneer"
-          className="min-w-64 flex-1 rounded-lg border border-line bg-panel px-4 py-3 text-lg"
+          className="min-w-0 flex-1 rounded-full border-none bg-transparent px-4 py-2.5 text-base outline-none placeholder:text-faint"
         />
         <button
           type="submit"
           disabled={busy || !text.trim()}
-          className="rounded-lg bg-link px-5 py-3 font-semibold text-bg disabled:opacity-40"
+          className="btn btn-accent"
         >
-          {busy ? "asking…" : "Ask the market"}
+          {busy ? "Asking…" : "Ask the market"}
+          {!busy && <ArrowRight className="h-4 w-4" />}
         </button>
       </form>
 
-      <div className="mt-3 flex flex-wrap gap-2 text-xs">
+      <div className="mt-3 flex flex-wrap justify-center gap-2">
         {EXAMPLES.map((e) => (
           <button
             key={e}
@@ -119,22 +130,18 @@ export default function JudgePage() {
               setText(e);
               void ask(e);
             }}
-            className="rounded-full border border-line px-3 py-1 text-dim hover:border-link hover:text-link"
+            className="chip"
           >
             {e}
           </button>
         ))}
       </div>
 
-      {error && (
-        <p className="mt-6 rounded-lg border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn">
-          {error}
-        </p>
-      )}
+      {error && <p className="note note-warn mt-6">{error}</p>}
 
       {result && (
-        <div className="mt-8">
-          <p className="text-sm text-dim">
+        <div className="rise mt-10">
+          <p className="text-center text-sm text-dim">
             Understood as{" "}
             <strong className="text-ink">
               {result.qty}
@@ -145,43 +152,45 @@ export default function JudgePage() {
           </p>
 
           {bids.length > 0 && (
-            <section className="mt-4 overflow-hidden rounded-xl border border-line bg-panel">
-              <h2 className="border-b border-line px-4 py-2 text-xs uppercase tracking-widest text-dim">
+            <section className="surface mt-5 overflow-hidden">
+              <h2 className="flex items-center gap-2 border-b border-line px-5 py-3.5 text-sm font-semibold text-go">
+                <Check className="h-4 w-4" />
                 {bids.length} offered to help
               </h2>
-              {bids.map((b, i) => (
-                <article
-                  key={`${b.restaurant_id}-${i}`}
-                  className="border-b border-line px-4 py-3 last:border-b-0"
-                >
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="font-semibold">{b.restaurant}</span>
-                    <span className="tabular font-bold text-go">
-                      {money(b.price_minor ?? 0)}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-dim">{b.reasoning}</p>
-                </article>
-              ))}
+              <div className="rows">
+                {bids.map((b, i) => (
+                  <article key={`${b.restaurant_id}-${i}`} className="px-5 py-4">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="font-semibold">{b.restaurant}</span>
+                      <span className="tabular text-lg font-bold text-go">
+                        {money(b.price_minor ?? 0)}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm leading-relaxed text-dim">
+                      {b.reasoning}
+                    </p>
+                  </article>
+                ))}
+              </div>
             </section>
           )}
 
           {passes.length > 0 && (
-            <section className="mt-4 overflow-hidden rounded-xl border border-line">
-              <h2 className="border-b border-line px-4 py-2 text-xs uppercase tracking-widest text-dim">
+            <section className="surface-sunk mt-4 overflow-hidden rounded-3xl">
+              <h2 className="flex items-center gap-2 border-b border-line px-5 py-3.5 text-sm font-semibold text-dim">
+                <Chat className="h-4 w-4" />
                 {passes.length} said no — and why
               </h2>
-              {passes.map((b, i) => (
-                <article
-                  key={`${b.restaurant_id}-${i}`}
-                  className="border-b border-line px-4 py-3 last:border-b-0"
-                >
-                  <span className="text-sm font-semibold text-dim">
-                    {b.restaurant}
-                  </span>
-                  <p className="mt-1 text-sm text-dim">{b.reasoning}</p>
-                </article>
-              ))}
+              <div className="rows">
+                {passes.map((b, i) => (
+                  <article key={`${b.restaurant_id}-${i}`} className="px-5 py-4">
+                    <span className="text-sm font-semibold">{b.restaurant}</span>
+                    <p className="mt-1 text-sm leading-relaxed text-dim">
+                      {b.reasoning}
+                    </p>
+                  </article>
+                ))}
+              </div>
             </section>
           )}
         </div>
