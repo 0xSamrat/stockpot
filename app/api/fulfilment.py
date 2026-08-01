@@ -336,13 +336,24 @@ async def charge(
         winner = await session.get(Bid, _listing.winner_bid_id)
         cap = winner.price_minor if winner else 0
         owner_user_id = f"stockpot-{_buyer_id}"
+        # ⚠️ THE BUYER'S OWN ADDRESS, NOT ONE SHARED BY EVERY KITCHEN.
+        # `settings.owner_email` is a single value for the whole deployment;
+        # once real people sign up, using it would send every payment request
+        # to the same person. Falls back to it so the seeded demo kitchens,
+        # which have no owner, behave exactly as before.
+        buyer = await session.get(Restaurant, _buyer_id)
+        payer_email = (
+            (buyer.owner_email if buyer else None)
+            or settings.owner_email
+            or "owner@example.com"
+        )
         try:
             _row, approve_url = await open_authorisation(
                 session,
                 client,
                 listing_id=listing_id,
                 owner_user_id=owner_user_id,
-                owner_email=settings.owner_email or "owner@example.com",
+                owner_email=payer_email,
                 cap_minor=cap,
                 currency=_listing.currency,
             )

@@ -456,11 +456,19 @@ async def state(
         },
         {
             "step": 8,
-            "name": "Your card",
-            "kind": "fact",
-            "done": False,
+            "name": "Where to send the payment request",
+            # ⚠️ A TASK, BUT NOT "STORE A CARD" — that is impossible here.
+            # Prava authorisations need the owner's passkey and expire
+            # quickly, so nothing can be authorised ahead of time. All that
+            # can be done in advance is know WHO to ask. See docs/05-RISKS.md.
+            "kind": "task",
+            "done": me.owner_email is not None,
             "gate": False,
-            "detail": "Asked for only when you have won a trade, never before.",
+            "detail": (
+                me.owner_email
+                if me.owner_email
+                else "We ask for your card only when you have won a trade."
+            ),
         },
     ]
     return {
@@ -472,6 +480,50 @@ async def state(
         "currency": currency,
         "steps": steps,
         "blocked": [s["name"] for s in steps if s["gate"] and not s["done"]],
+    }
+
+
+class PaymentEmailRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Deliberately a pattern, not pydantic's EmailStr — that needs the
+    # `email-validator` package, and a new dependency is not worth one field
+    # (TIER 1 rule 6). This rejects the typos that matter; the address is
+    # proved real by Prava mailing it, not by us.
+    email: str = Field(
+        min_length=3,
+        max_length=254,
+        pattern=r"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$",
+    )
+
+
+@router.post("/payment-email")
+async def set_payment_email(
+    body: PaymentEmailRequest,
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """Step 8. Who to ask for payment when this kitchen wins a trade.
+
+    ⚠️ THIS DOES NOT STORE A CARD AND CANNOT. A Prava authorisation needs the
+    owner's passkey and expires quickly — pre-authorising in advance was tried
+    and does not work (docs/05-RISKS.md). The only thing worth doing early is
+    knowing where to send the request.
+
+    Before this there was ONE `OWNER_EMAIL` setting shared by every kitchen,
+    so once real people signed up every payment request would have gone to the
+    same person.
+    """
+    me.owner_email = str(body.email)
+    await session.commit()
+
+    log.info("onboarding.payment_email_set", restaurant_id=str(me.id))
+    return {
+        "owner_email": me.owner_email,
+        "detail": (
+            f"When you win a trade, the payment request goes to {me.owner_email}. "
+            "Nothing is charged until the food is in your hands."
+        ),
     }
 
 

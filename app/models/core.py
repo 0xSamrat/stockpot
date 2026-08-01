@@ -84,6 +84,18 @@ class Restaurant(TimestampMixin, Base):
         PGUUID(as_uuid=True), unique=True
     )
 
+    # Where the payment request goes when this kitchen WINS a trade.
+    #
+    # ⚠️ THIS IS NOT A STORED CARD, AND CANNOT BE. Prava authorisations need
+    # the owner's passkey and expire quickly, so nothing can be authorised in
+    # advance — see docs/05-RISKS.md. All we can do beforehand is know who to
+    # ask. Before this column there was ONE `OWNER_EMAIL` setting shared by
+    # every kitchen, so every payment request would have gone to the same
+    # person once real signups existed.
+    #
+    # NULL falls back to that setting, which keeps the seeded demo working.
+    owner_email: Mapped[str | None] = mapped_column(Text)
+
     # 0.000 - 1.000. New restaurants bootstrap at neutral (P9-01).
     reputation: Mapped[Decimal] = mapped_column(
         Numeric(5, 4),

@@ -18,6 +18,7 @@ import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
 from app.config import get_settings
 from app.main import app
@@ -440,6 +441,83 @@ async def test_going_live_needs_a_shelf_someone_actually_counted(signed_up, clie
         headers=signed_up["headers"],
     )
     assert allowed.status_code == 200
+
+
+# ==========================================================================
+# Step 8 — where the payment request goes
+# ==========================================================================
+
+
+async def test_a_new_kitchen_has_nowhere_to_send_a_payment_request(signed_up, client):
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    step = next(s for s in state["steps"] if s["step"] == 8)
+    assert step["kind"] == "task", "it is something the owner does"
+    assert step["done"] is False
+
+
+async def test_setting_the_payment_email_ticks_it(signed_up, client, db_session):
+    res = await client.post(
+        "/onboarding/payment-email",
+        json={"email": "chef@example.com"},
+        headers=signed_up["headers"],
+    )
+    assert res.status_code == 200, res.text
+
+    from app.models import Restaurant
+
+    rid = uuid.UUID(signed_up["body"]["restaurant_id"])
+    kitchen = await db_session.get(Restaurant, rid)
+    assert kitchen.owner_email == "chef@example.com"
+
+    state = (await client.get("/onboarding/state", headers=signed_up["headers"])).json()
+    step = next(s for s in state["steps"] if s["step"] == 8)
+    assert step["done"] is True
+
+
+async def test_a_rubbish_payment_email_is_refused(signed_up, client):
+    res = await client.post(
+        "/onboarding/payment-email",
+        json={"email": "not-an-email"},
+        headers=signed_up["headers"],
+    )
+    assert res.status_code == 422
+
+
+async def test_the_payment_email_belongs_to_the_kitchen_not_the_settings(
+    signed_up, client, db_session
+):
+    """THE reason this column exists. There was one OWNER_EMAIL shared by
+    every kitchen, so once real people signed up every payment request would
+    have gone to the same person."""
+    from app.models import Restaurant
+
+    alice = signed_up
+    bob_user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Bob's"}, headers=svc(bob_user))
+
+    await client.post(
+        "/onboarding/payment-email",
+        json={"email": "alice@example.com"},
+        headers=alice["headers"],
+    )
+    await client.post(
+        "/onboarding/payment-email",
+        json={"email": "bob@example.com"},
+        headers=svc(bob_user),
+    )
+
+    a = await db_session.get(Restaurant, uuid.UUID(alice["body"]["restaurant_id"]))
+    b = (
+        (
+            await db_session.execute(
+                select(Restaurant).where(Restaurant.auth_user_id == bob_user)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    assert a.owner_email == "alice@example.com"
+    assert b.owner_email == "bob@example.com"
 
 
 async def test_connecting_square_without_a_token_is_refused(signed_up, client):

@@ -51,6 +51,15 @@ export const TASKS: Task[] = [
     href: "/onboarding/phone",
     action: "Link phone",
     after: "A text arrives when a trade is too big to go through on its own.",
+  },
+  {
+    step: 8,
+    href: "/onboarding/payment",
+    action: "Add it",
+    after:
+      "When you win a trade, the request to pay goes to you rather than nowhere.",
+    // Optional because nothing is charged until food is delivered, and the
+    // deployment-wide address covers it until a kitchen sets its own.
     optional: true,
   },
   {

@@ -22,6 +22,7 @@ const ALLOWED: Record<string, string> = {
   "link-code": "/onboarding/link-code",
   "shadow-mode": "/onboarding/shadow-mode",
   "spending-limit": "/onboarding/spending-limit",
+  "payment-email": "/onboarding/payment-email",
   // Not under /onboarding on the API side — it is the real stock endpoint,
   // reached during setup.
   "stock-count": "/stock/count",
