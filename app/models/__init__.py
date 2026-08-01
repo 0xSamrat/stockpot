@@ -10,6 +10,7 @@ from app.models.base import Base
 from app.models.core import (
     Approval,
     Item,
+    LinkCode,
     OrderRaw,
     OwnerContact,
     PosConnection,
@@ -37,6 +38,7 @@ __all__ = [
     "Delivery",
     "DeliveryCode",
     "Item",
+    "LinkCode",
     "LedgerEntry",
     "Listing",
     "Mandate",

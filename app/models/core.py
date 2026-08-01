@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Date,
     ForeignKey,
@@ -52,6 +53,16 @@ class Restaurant(TimestampMixin, Base):
         nullable=False,
         default=100_000,
         server_default=text("100000"),
+    )
+
+    # Onboarding step 4. TRUE = the agent decides and records, but never
+    # bids. "Watch the automation work on real cases before handing it the
+    # keys" — trust earned in public rather than requested up front.
+    #
+    # Defaults FALSE so every existing kitchen, and the whole demo, keeps
+    # trading exactly as before. A new signup is switched on deliberately.
+    shadow_mode: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
 
     # HMAC of this restaurant's API key. Never the key itself.
@@ -369,3 +380,31 @@ class Approval(TimestampMixin, Base):
         ),
         CheckConstraint("amount_minor >= 0", name="approval_amount_nonneg"),
     )
+
+
+class LinkCode(TimestampMixin, Base):
+    """A short-lived, single-use code that binds a phone to a kitchen.
+
+    ⚠️ ONLY THE HASH IS STORED, HMAC-keyed with the same pepper as delivery
+    codes and API keys. A leaked database must not hand over live codes.
+
+    Rows serve two purposes. A row with a `restaurant_id` is an issued code; a
+    row with `failed_by_handle` is a wrong guess, recorded so that a handle
+    cannot brute-force a six-character code at leisure. Failures carry no
+    restaurant, which is why that column is nullable.
+    """
+
+    __tablename__ = "link_codes"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    restaurant_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE")
+    )
+    code_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False, index=True)
+    used_at: Mapped[datetime | None] = mapped_column(TZDateTime)
+    used_by_handle: Mapped[str | None] = mapped_column(Text)
+
+    # Brute-force accounting. Not a code — a record that somebody guessed.
+    failed_by_handle: Mapped[str | None] = mapped_column(Text, index=True)
+    last_failed_at: Mapped[datetime | None] = mapped_column(TZDateTime)
