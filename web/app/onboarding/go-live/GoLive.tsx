@@ -114,46 +114,62 @@ export default function GoLive({
         </p>
       </div>
 
+      {/* ⚠️ PAYMENT IS NOT BEHIND THE STOCK GATE.
+          All of this — the explanation, the email, the card — used to sit
+          inside the "have you counted stock?" branch, so anyone who had not
+          counted yet opened this page, saw a single warning, and had no way
+          to set up payment at all. Counting your shelf and telling us where
+          to send a payment request have nothing to do with each other.
+          Only the BUTTON waits on the stock count. */}
+      <section className="mt-6">
+        <h2 className="font-medium">How money works</h2>
+        <ul className="mt-2 space-y-1.5 text-sm text-dim">
+          <li>
+            • You are charged{" "}
+            <span className="text-ink">only after food arrives</span> and you
+            have accepted it. Half turns up, you pay for half.
+          </li>
+          <li>
+            • Anything over your spending limit{" "}
+            <span className="text-ink">asks you first</span>, by text.
+          </li>
+          <li>
+            • <span className="text-ink">Selling needs no card at all.</span> If
+            your kitchen only sells spare food, the money comes to you.
+          </li>
+        </ul>
+      </section>
+
+      {/* Optional, and it says so. Never a gate. */}
+      <section className="mt-6">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-dim">
+          If you plan to buy (optional)
+        </h2>
+        <PaymentEmail current={email} />
+        <AuthoriseCard
+          initial={mandate}
+          limitMinor={limitMinor}
+          currency={currency}
+          hasEmail={Boolean(email)}
+        />
+      </section>
+
       {!stockCounted ? (
-        <p className="mt-5 rounded border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn">
-          Count your stock first. Trading for real on a guessed shelf spends
-          real money on a guess, so this stays switched off until then.
-        </p>
+        <div className="mt-8 border-t border-line pt-6">
+          <p className="rounded border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn">
+            Count your stock before trading for real. Trading on a guessed
+            shelf spends real money on a guess, so this stays switched off
+            until then.
+          </p>
+          <a
+            href="/onboarding/stock"
+            className="mt-4 inline-block rounded bg-link px-5 py-2.5 font-medium text-bg"
+          >
+            Count my stock
+          </a>
+        </div>
       ) : (
         <>
-          <section className="mt-6">
-            <h2 className="font-medium">Before you do — how money works</h2>
-            <ul className="mt-2 space-y-1.5 text-sm text-dim">
-              <li>
-                • You are charged <span className="text-ink">only after food
-                arrives</span> and you have accepted it. Half turns up, you pay
-                for half.
-              </li>
-              <li>
-                • Anything over your spending limit{" "}
-                <span className="text-ink">asks you first</span>, by text.
-              </li>
-              <li>
-                • <span className="text-ink">Selling needs no card at all.</span>{" "}
-                If your kitchen only sells spare food, the money comes to you.
-              </li>
-            </ul>
-          </section>
-
-          {/* Optional, and it says so. Never a gate. */}
-          <section className="mt-6">
-            <h2 className="text-xs font-medium uppercase tracking-wide text-dim">
-              If you plan to buy (optional)
-            </h2>
-            <PaymentEmail current={email} />
-            <AuthoriseCard
-              initial={mandate}
-              limitMinor={limitMinor}
-              currency={currency}
-              hasEmail={Boolean(email)}
-            />
-          </section>
-
           <div className="mt-8 flex flex-wrap items-center gap-4 border-t border-line pt-6">
             <button
               onClick={() => set(false)}
