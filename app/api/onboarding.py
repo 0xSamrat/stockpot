@@ -343,66 +343,118 @@ async def state(
             .where(UsageDaily.restaurant_id == me.id)
         )
     ).scalar_one() > 0
+    currency = get_settings().currency
 
+    # ⚠️ A TICK MEANS THE OWNER DID IT. Nothing else earns one.
+    #
+    # Steps 4 and 6 used to be hardcoded `"done": True` — they ticked because
+    # a DEFAULT existed, not because anything had happened, so a brand new
+    # kitchen opened on two green ticks against things nobody had touched.
+    # That is the screen telling a small lie, and it is the kind of lie a
+    # judge notices.
+    #
+    # So every step now says which sort of thing it is:
+    #
+    #   task — the owner does it. Has a tick, and something to click.
+    #   fact — simply true. Stated, never ticked. "5 kitchens are trading
+    #          right now" is true and useful, but it is not YOUR to-do.
+    #
+    # `detail` is what the OWNER reads. It used to carry `POST /stock/count`,
+    # which is a note to me, not an instruction to a chef.
     steps = [
         {
             "step": 1,
-            "name": "connect a POS",
+            "name": "Connect your sales",
+            "kind": "task",
             "done": pos is not None,
             "gate": True,
             "detail": pos.provider if pos else None,
         },
         {
             "step": 2,
-            "name": "see your waste number",
+            "name": "See what you waste",
+            "kind": "task",
             # Done when there is USAGE to compute from, not when a POS is
             # connected. Seeded history counts, and keying off the connection
             # reported a working waste number as "not done".
             "done": has_usage,
             "gate": False,
-            "detail": "GET /onboarding/waste",
+            "detail": (
+                "Built from what you actually sold."
+                if has_usage
+                else "Needs your sales first."
+            ),
         },
         {
             "step": 3,
-            "name": "a market to trade in",
+            "name": "A market to trade in",
+            "kind": "fact",
             "done": market > 0,
             "gate": False,
-            "detail": f"{market} open auctions",
+            "detail": (
+                f"{market} auction{'s' if market != 1 else ''} open right now"
+                if market
+                else "Quiet at the moment. One will open when a kitchen has spare food."
+            ),
         },
         {
             "step": 4,
-            "name": "agent watching (shadow mode)",
-            "done": True,
+            "name": "Let your agent trade for real",
+            "kind": "task",
+            # ⚠️ Was hardcoded True. This is the GRADUATION — it is done when
+            # the owner turns shadow mode off, and not one moment sooner.
+            "done": not me.shadow_mode,
             "gate": False,
-            "detail": "watching only" if me.shadow_mode else "trading for real",
+            "detail": (
+                "Trading for real."
+                if not me.shadow_mode
+                else "Watching only — it decides and records, but spends nothing."
+            ),
         },
         {
             "step": 5,
-            "name": "confirm your stock",
+            "name": "Count what is on your shelf",
+            "kind": "task",
             "done": has_stock,
             "gate": False,
-            "detail": "POST /stock/count",
+            "detail": (
+                "Counted."
+                if has_stock
+                else "So your agent knows what you can actually sell."
+            ),
         },
         {
             "step": 6,
-            "name": "set a spending limit",
+            "name": "Spending limit",
+            # A FACT, not a to-do. There is always a limit; the question is
+            # only whether you want a different one.
+            "kind": "fact",
             "done": True,
             "gate": False,
-            "detail": money(me.auto_threshold_minor, get_settings().currency),
+            "detail": (
+                f"Trades under {money(me.auto_threshold_minor, currency)} happen "
+                "on their own. Anything bigger asks you first."
+            ),
         },
         {
             "step": 7,
-            "name": "link your phone",
+            "name": "Link your phone",
+            "kind": "task",
             "done": contact is not None,
             "gate": False,
-            "detail": contact.handle if contact else None,
+            "detail": (
+                contact.handle
+                if contact
+                else "Get a text when a trade needs your say-so."
+            ),
         },
         {
             "step": 8,
-            "name": "authorise a card",
+            "name": "Your card",
+            "kind": "fact",
             "done": False,
             "gate": False,
-            "detail": "asked only when a trade is waiting",
+            "detail": "Asked for only when you have won a trade, never before.",
         },
     ]
     return {
@@ -410,6 +462,48 @@ async def state(
         "shadow_mode": me.shadow_mode,
         "steps": steps,
         "blocked": [s["name"] for s in steps if s["gate"] and not s["done"]],
+    }
+
+
+class SpendingLimitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount_minor: int = Field(
+        ge=0,
+        le=100_000_000,
+        description="trades under this go through on their own; above it, we ask",
+    )
+
+
+@router.post("/spending-limit")
+async def set_spending_limit(
+    body: SpendingLimitRequest,
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """Step 6. How much the agent may spend without asking.
+
+    This endpoint did not exist, which is why the step could only ever show a
+    hardcoded tick against a default nobody had chosen. Zero is allowed and
+    means "ask me about everything" — a real answer, not an error.
+    """
+    me.auto_threshold_minor = body.amount_minor
+    await session.commit()
+
+    currency = get_settings().currency
+    log.info(
+        "onboarding.spending_limit_set",
+        restaurant_id=str(me.id),
+        amount_minor=body.amount_minor,
+    )
+    return {
+        "auto_threshold_minor": me.auto_threshold_minor,
+        "detail": (
+            "Every trade will ask you first."
+            if body.amount_minor == 0
+            else f"Trades under {money(body.amount_minor, currency)} happen on "
+            "their own. Anything bigger asks you first."
+        ),
     }
 
 

@@ -468,7 +468,9 @@ async def test_state_reports_progress_without_calling_anything_an_error(
     assert steps[1]["gate"] is True
     assert all(not s["gate"] for n, s in steps.items() if n != 1)
     # A kitchen that has done nothing is "blocked" on step 1 only.
-    assert body["blocked"] == ["connect a POS"]
+    # The wording changed from "connect a POS" when the steps stopped being
+    # written in developer shorthand; the meaning of this assertion has not.
+    assert body["blocked"] == ["Connect your sales"]
 
 
 async def test_state_shows_the_phone_once_it_is_linked(db_session, client, kitchen):
