@@ -498,9 +498,7 @@ async def state(
             # minutes ago" instead of leaving people wondering whether the
             # 30-minute worker is alive.
             "last_synced_at": (
-                pos.last_synced_at.isoformat()
-                if pos and pos.last_synced_at
-                else None
+                pos.last_synced_at.isoformat() if pos and pos.last_synced_at else None
             ),
         },
         {
@@ -760,10 +758,14 @@ async def sync_now(
     """
     my_id = str(me.id)  # read before any rollback can expire the object
     connection = (
-        await session.execute(
-            select(PosConnection).where(PosConnection.restaurant_id == me.id)
+        (
+            await session.execute(
+                select(PosConnection).where(PosConnection.restaurant_id == me.id)
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     if connection is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,

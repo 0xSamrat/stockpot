@@ -19,10 +19,10 @@ and stops. You connect a real till and get an empty kitchen.
 **And the usage maths assumes history that a new kitchen does not have:**
 
 ```python
-start = today - timedelta(days=window_days)   # 14
-end   = today - timedelta(days=1)
+start = today - timedelta(days=window_days)  # 14
+end = today - timedelta(days=1)
 ...
-total / Decimal(window_days)                  # ALWAYS divided by 14
+total / Decimal(window_days)  # ALWAYS divided by 14
 ```
 
 One real day of Square sales therefore produces a daily-usage figure **14×
