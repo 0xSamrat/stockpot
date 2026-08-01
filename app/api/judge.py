@@ -202,6 +202,19 @@ async def declare_shortage(
         bids=len(bids),
     )
 
+    names = {
+        r.id: r.name
+        for r in (
+            await session.execute(
+                select(Restaurant).where(
+                    Restaurant.id.in_([t.restaurant_id for t in turns])
+                )
+            )
+        )
+        .scalars()
+        .all()
+    }
+
     return {
         "listing_id": str(listing.id),
         "item": item.name,
@@ -213,6 +226,10 @@ async def declare_shortage(
         "decisions": [
             {
                 "restaurant_id": str(t.restaurant_id),
+                # The NAME, not just the id. "Cafe Echo bid ₹2,673" is the
+                # whole point of this screen; a truncated UUID is not a
+                # competitor a judge can root for.
+                "restaurant": names.get(t.restaurant_id, "a kitchen"),
                 "act": str(t.decision.act),
                 "reasoning": t.decision.reasoning,
                 "price_minor": t.bid_price_minor,
