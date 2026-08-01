@@ -24,6 +24,7 @@ const ALLOWED: Record<string, string> = {
   "spending-limit": "/onboarding/spending-limit",
   "payment-email": "/onboarding/payment-email",
   mandate: "/onboarding/mandate",
+  sync: "/onboarding/sync",
   // Not under /onboarding on the API side — it is the real stock endpoint,
   // reached during setup.
   "stock-count": "/stock/count",

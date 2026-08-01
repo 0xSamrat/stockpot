@@ -97,6 +97,15 @@ class Settings(BaseSettings):
     # market that never did anything.
     run_brain_in_api: bool = True
 
+    # Keep a connected till in step. See app/workers/possync.py.
+    #
+    # ⚠️ ITS OWN INTERVAL, MUCH SLOWER THAN THE BRAIN. The brain ticks every
+    # few seconds because a market has to feel alive; a till does not change
+    # 360 times an hour, and asking Square that often would be rude and
+    # pointless. A human who wants it sooner has a button.
+    run_pos_sync_in_api: bool = True
+    pos_sync_seconds: float = 1800.0
+
     # Used when opening a Prava authorisation on the owner's behalf.
     owner_email: str | None = None
 

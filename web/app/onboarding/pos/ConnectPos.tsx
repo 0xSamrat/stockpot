@@ -11,17 +11,58 @@ import { useState } from "react";
   forwards it. It is encrypted before it is stored — see app/clients/pos_store.py.
 */
 
+function agoText(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins === 1) return "1 minute ago";
+  if (mins < 60) return `${mins} minutes ago`;
+  const hrs = Math.round(mins / 60);
+  return hrs === 1 ? "1 hour ago" : `${hrs} hours ago`;
+}
+
 export default function ConnectPos({
   connected,
+  lastSyncedAt,
 }: {
   /** The provider already connected, if any. */
   connected: string | null;
+  /** When the till was last read. */
+  lastSyncedAt?: string | null;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"square" | "sample" | null>(null);
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [refreshed, setRefreshed] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  /*
+    Your idea, kept where it belongs. The 30-minute worker keeps things
+    current on its own; this is the button for someone who does not want to
+    wait. It is deliberately NOT on page load — a sync is a round trip to
+    Square, and no screen should sit waiting on a third party to render.
+  */
+  async function refresh() {
+    setRefreshing(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/onboarding/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.detail ?? `Could not refresh (${res.status}).`);
+      setRefreshed(body?.detail ?? "Up to date.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   async function connect(provider: "square" | "sample") {
     setBusy(provider);
@@ -88,6 +129,26 @@ export default function ConnectPos({
               ? "Sales will appear as they are rung up. Square cannot backdate, so an account made today starts empty."
               : "Running on sample sales. Connect Square below whenever you are ready and it will use your real figures instead."}
           </p>
+
+          {connected === "square" && (
+            <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line/50 pt-3">
+              <span className="text-sm text-dim">
+                {agoText(lastSyncedAt)
+                  ? `Last updated ${agoText(lastSyncedAt)}`
+                  : "Not read yet"}
+                {" · checks itself every 30 minutes"}
+              </span>
+              <button
+                onClick={refresh}
+                disabled={refreshing}
+                className="rounded border border-line px-3 py-1 text-sm disabled:opacity-40"
+              >
+                {refreshing ? "Refreshing…" : "Refresh now"}
+              </button>
+            </div>
+          )}
+
+          {refreshed && <p className="mt-2 text-sm text-go">{refreshed}</p>}
         </div>
       )}
 

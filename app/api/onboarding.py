@@ -494,6 +494,14 @@ async def state(
             "done": pos is not None,
             "gate": True,
             "detail": pos.provider if pos else None,
+            # When the till was last read, so a screen can say "updated 12
+            # minutes ago" instead of leaving people wondering whether the
+            # 30-minute worker is alive.
+            "last_synced_at": (
+                pos.last_synced_at.isoformat()
+                if pos and pos.last_synced_at
+                else None
+            ),
         },
         {
             "step": 2,
@@ -734,6 +742,64 @@ async def card_authorisation_status(
             f"Approved up to {money(found.approved_amount_minor, found.currency)}. "
             "These do not last long — if it has lapsed by the time you win a "
             "trade, we ask again."
+        ),
+    }
+
+
+@router.post("/sync")
+async def sync_now(
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """Refresh this kitchen's till right now.
+
+    The 30-minute worker keeps things current on its own. This is the button
+    for a human who does not want to wait — the useful half of "only sync when
+    someone looks", without the half that leaves an unattended agent trading on
+    stale numbers.
+    """
+    my_id = str(me.id)  # read before any rollback can expire the object
+    connection = (
+        await session.execute(
+            select(PosConnection).where(PosConnection.restaurant_id == me.id)
+        )
+    ).scalars().first()
+    if connection is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "There is no till connected to refresh yet.",
+        )
+    if connection.provider not in ("square", "marketman"):
+        return {
+            "synced": False,
+            "detail": (
+                "This kitchen is running on sample sales, so there is no till "
+                "to read. Connect Square to pull real figures."
+            ),
+        }
+
+    try:
+        async with asyncio.timeout(SYNC_ON_CONNECT_TIMEOUT_SECONDS):
+            result = await sync_restaurant(session, restaurant_id=uuid.UUID(my_id))
+        await session.commit()
+    except Exception as exc:  # noqa: BLE001 - a vendor outage is not our 500
+        kind = type(exc).__name__
+        with contextlib.suppress(Exception):
+            await session.rollback()
+        log.exception("onboarding.manual_sync_failed", restaurant_id=my_id)
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            f"Could not reach your till just now ({kind}). Nothing was changed.",
+        ) from exc
+
+    return {
+        "synced": True,
+        "items": result.items_upserted,
+        "orders": result.orders_inserted,
+        "detail": (
+            f"Pulled {result.orders_inserted} new sales."
+            if result.orders_inserted
+            else "Already up to date — nothing new since last time."
         ),
     }
 

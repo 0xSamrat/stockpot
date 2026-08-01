@@ -37,7 +37,7 @@ from app.bus import make_redis
 from app.config import describe_dsn, get_settings
 from app.db import get_engine
 from app.logging import configure_logging, request_id_middleware
-from app.workers import brain, scheduler
+from app.workers import brain, possync, scheduler
 
 log = structlog.get_logger("app.main")
 
@@ -77,6 +77,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings.run_brain_in_api:
         tasks.append(asyncio.create_task(brain.run(stop_workers)))
         log.info("app.brain_in_process")
+
+    # Keep connected tills in step. Its own slow interval — see possync.py.
+    if settings.run_pos_sync_in_api:
+        tasks.append(asyncio.create_task(possync.run(stop_workers)))
+        log.info("app.pos_sync_in_process")
 
     yield
 

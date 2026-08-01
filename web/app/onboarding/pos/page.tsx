@@ -22,7 +22,10 @@ export default async function ConnectPosPage() {
       why="Nothing else in the app works until it has something to read. This is the only step that blocks the rest."
       state={state}
     >
-      <ConnectPos connected={step?.done ? (step.detail ?? null) : null} />
+      <ConnectPos
+        connected={step?.done ? (step.detail ?? null) : null}
+        lastSyncedAt={step?.last_synced_at}
+      />
     </StepFrame>
   );
 }

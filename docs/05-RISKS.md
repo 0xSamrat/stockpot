@@ -602,6 +602,24 @@ The fix is one line — fetch with `serviceHeaders(user.id)` as `/market` does �
 and it is deliberately not applied yet, because it would break the recorded
 demo. Do it once the demo no longer needs one browser to play both parties.
 
+## ⚠️ Sample data ages, and nothing refreshes it
+
+The 30-minute POS sync (`app/workers/possync.py`) sweeps **real tills only** —
+connections whose provider is `square`, never `fake`.
+
+That is deliberate. A sample kitchen has no till to read, and re-running a
+generator on a timer would let invented sales quietly accumulate as though the
+kitchen were trading. Every other rule here says made-up data must be
+one-time, labelled, and obvious.
+
+**The cost, stated rather than hidden:** a sample kitchen's 45 days end at the
+moment it signed up. A fortnight later its recent window is mostly empty days,
+so its daily usage drifts down and its agent starts believing it barely cooks
+anything. Fine for a demo measured in hours. Wrong for anything long-lived.
+
+The fix is real sales, not more invented ones. If a kitchen needs to keep
+working, connect a real till.
+
 ## ⚠️ Sample sales are labelled, and must stay labelled
 
 A new signup can start with generated sales so the app is not empty. Every row

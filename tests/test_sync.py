@@ -268,3 +268,98 @@ async def test_one_broken_kitchen_does_not_stop_the_others(db_session, kitchen):
 
     assert [r.restaurant_id for r in results] == [good.id]
     assert results[0].provider == "fake"
+
+
+# ==========================================================================
+# The 30-minute worker
+#
+# ⚠️ WHY THIS EXISTS AT ALL. Connecting a till pulls once and then nothing
+# ever refreshes it. The agent trades while nobody is watching, so a kitchen
+# that sold all through lunch would have it reasoning on breakfast numbers —
+# offering to sell paneer that was cooked two hours ago.
+# ==========================================================================
+
+
+async def test_the_sweep_skips_sample_kitchens(db_session, kitchen):
+    """A sample kitchen has no till to read.
+
+    Its starter history was a one-time gift at signup. Re-running a generator
+    on a timer would make invented sales quietly accumulate as though the
+    kitchen were trading, which is the opposite of the labelling rule
+    everything else in this project follows.
+    """
+    from app.workers.possync import real_pos_restaurant_ids
+
+    db_session.add(
+        PosConnection(
+            restaurant_id=kitchen.id,
+            provider="fake",
+            account_id="sample-kitchen",
+            access_token_enc=None,
+        )
+    )
+    await db_session.flush()
+
+    # Membership, not equality: this runs against the shared dev database,
+    # which may already hold a real connection. The property being pinned is
+    # that a SAMPLE kitchen is never swept.
+    assert kitchen.id not in await real_pos_restaurant_ids(db_session)
+
+
+async def test_the_sweep_picks_up_a_real_till(db_session, kitchen):
+    from app.workers.possync import real_pos_restaurant_ids
+
+    db_session.add(
+        PosConnection(
+            restaurant_id=kitchen.id,
+            provider="square",
+            account_id="LOCATION123",
+            access_token_enc="whatever",
+        )
+    )
+    await db_session.flush()
+
+    assert kitchen.id in await real_pos_restaurant_ids(db_session)
+
+
+async def test_a_sweep_with_nothing_to_do_does_no_work(db_session, kitchen):
+    """No connected tills means no reason to touch anything.
+
+    ⚠️ SCOPED WITH `only`. Without it this swept every connection in the
+    developer's database and made a REAL call to Square — the same mistake the
+    Prava tests made. A test suite that talks to a vendor is not a test suite.
+    """
+    from app.workers.possync import sweep_once
+
+    out = await sweep_once(session=db_session, only=[kitchen.id])
+    assert out == {"kitchens": 0, "orders": 0}
+
+
+async def test_one_broken_till_does_not_stop_the_others(db_session):
+    """Already true inside `sync_all`, pinned here because the worker is what
+    makes it matter — an expired token on one kitchen must not silently stop
+    every other kitchen from ever updating again."""
+    good = Restaurant(name="Good Till")
+    bad = Restaurant(name="Bad Till")
+    db_session.add_all([good, bad])
+    await db_session.flush()
+
+    for r, provider, token in (
+        (good, "fake", None),
+        (bad, "square", "not-decryptable"),
+    ):
+        db_session.add(
+            PosConnection(
+                restaurant_id=r.id,
+                provider=provider,
+                account_id="acc",
+                access_token_enc=token,
+            )
+        )
+    await db_session.flush()
+
+    # `sync_all` swallows the broken one and still returns the working one.
+    results = await sync_all(
+        db_session, restaurant_ids=[good.id, bad.id], since=datetime.now(UTC)
+    )
+    assert [r.restaurant_id for r in results] == [good.id]

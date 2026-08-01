@@ -172,6 +172,8 @@ export type OnboardingStep = {
   gate: boolean;
   /** Written for the OWNER. Never an API endpoint. */
   detail: string | null;
+  /** Step 1 only: when the till was last read. */
+  last_synced_at?: string | null;
 };
 
 export type OnboardingState = {
