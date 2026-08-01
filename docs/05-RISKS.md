@@ -561,6 +561,21 @@ already verifies with `getUser()`, which checks with Supabase rather than
 trusting the cookie. If this project continues past the hackathon, verifying
 the token in the API is the right next step.
 
+## ⚠️ /handover is still the demo console, not a per-account page
+
+`/market` and `/onboarding` act as the signed-in person's own kitchen.
+`/handover` does not — it still lists trades for whatever kitchen
+`STOCKPOT_API_KEY` belongs to, because with `DEMO_MODE` on it drives BOTH
+sides of a handover from one browser, which is the only way to show buyer and
+seller in a single take.
+
+It is behind the login and the setup gate, so a stranger cannot reach it. But
+a signed-in person who did would see the demo kitchen's trades, not their own.
+
+The fix is one line — fetch with `serviceHeaders(user.id)` as `/market` does —
+and it is deliberately not applied yet, because it would break the recorded
+demo. Do it once the demo no longer needs one browser to play both parties.
+
 ## ⚠️ Sample sales are labelled, and must stay labelled
 
 A new signup can start with generated sales so the app is not empty. Every row
