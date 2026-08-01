@@ -24,6 +24,7 @@ from app.api import (
     fulfilment_router,
     judge_router,
     linq_webhooks_router,
+    onboarding_router,
     provenance_router,
     stock_router,
     web_router,
@@ -86,6 +87,7 @@ app.include_router(exchange_router)
 app.include_router(fulfilment_router)
 app.include_router(judge_router)
 app.include_router(linq_webhooks_router)
+app.include_router(onboarding_router)
 app.include_router(provenance_router)
 app.include_router(stock_router)
 app.include_router(webhooks_router)

@@ -27,6 +27,7 @@ import base64
 import hashlib
 import hmac
 import time
+import uuid
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -44,6 +45,7 @@ from app.clients.linq.base import (
 from app.config import get_settings
 from app.db import get_session
 from app.models import OwnerContact, Restaurant
+from app.onboarding import linking
 
 log = structlog.get_logger("app.api.linq")
 
@@ -53,10 +55,19 @@ router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 # request cannot be replayed back at us tomorrow.
 MAX_AGE_SECONDS = 300
 
-# Which restaurant a new phone becomes the owner of. Judge mode already turns
-# a visitor into Judge's Cafe; the phone joins the same identity so the demo is
-# one coherent story rather than two.
-DEFAULT_RESTAURANT = "Judge's Cafe"
+
+# ⚠️ DEMO ONLY, AND OFF UNLESS ASKED FOR.
+#
+# When set, a phone that texts us with NO valid linking code is bound to this
+# restaurant by name. That is convenient for a single-kitchen demo and utterly
+# wrong for anyone else: the second kitchen to text would receive the first
+# kitchen's delivery codes and spending approvals.
+#
+# Unset (the default) an unknown code binds NOTHING and we say so. See
+# app/onboarding/linking.py.
+def _demo_fallback_name() -> str | None:
+    return get_settings().linq_default_restaurant or None
+
 
 # Linq's own opt-out words. Their docs are explicit that they do NOT suppress
 # sends for us — honouring these is our job, and matching is exact.
@@ -174,7 +185,21 @@ async def _on_message(session: AsyncSession, data: dict) -> dict:
     if not handle:
         return {"status": "ignored", "reason": "no sender handle"}
 
-    contact = await _bind(session, handle=handle, chat_id=chat_id, service=service)
+    contact = await _bind(
+        session, handle=handle, chat_id=chat_id, service=service, text=text
+    )
+    if contact is None:
+        # No valid linking code. 200 so Linq stops retrying, and a reply the
+        # human can act on — never a silent drop, and never a guess.
+        await session.commit()
+        return {
+            "status": "not_linked",
+            "reply": (
+                "I do not recognise that code. Open Stockpot on the web, tap "
+                "\u201clink my phone\u201d and text me the code it shows."
+            ),
+        }
+
     word = text.strip().lower()
 
     if word in STOP_WORDS:
@@ -253,11 +278,13 @@ async def _bind(
     handle: str,
     chat_id: str | None,
     service: str | None,
-) -> OwnerContact:
-    """Attach a phone to a restaurant, creating the link on first contact.
+    text: str,
+) -> OwnerContact | None:
+    """Attach a phone to a kitchen. None means we refused, deliberately.
 
-    Inbound-first is what makes this safe: we only ever learn a handle because
-    its owner chose to text us, so binding is consent, not collection.
+    Inbound-first is what makes this consent: we only learn a handle because
+    its owner chose to text us. The LINKING CODE is what makes it correct —
+    it says WHICH kitchen, instead of us guessing.
     """
     contact = (
         await session.execute(select(OwnerContact).where(OwnerContact.handle == handle))
@@ -271,39 +298,48 @@ async def _bind(
         await session.flush()
         return contact
 
-    # `.first()`, NOT `.scalar_one_or_none()`. Nothing stops two restaurants
-    # sharing a name — re-seeding on top of an existing database produces
-    # exactly that — and a crash here would reject a real inbound message from
-    # a real person, which is not a trade-off worth making for tidiness.
-    restaurant = (
-        (
-            await session.execute(
-                select(Restaurant)
-                .where(Restaurant.name == DEFAULT_RESTAURANT)
-                .order_by(Restaurant.created_at.desc())
-                .limit(1)
-            )
-        )
-        .scalars()
-        .first()
-    )
-    if restaurant is None:
+    code = linking.extract_code(text)
+    restaurant_id: uuid.UUID | None = None
+
+    if code:
+        restaurant_id = await linking.redeem(session, code=code, handle=handle)
+        if restaurant_id is None:
+            # Unknown, expired, already used, or too many guesses. Bind
+            # NOTHING. Falling back to a default here is exactly how one
+            # kitchen's delivery codes reach another kitchen's phone.
+            log.warning("linking.refused", handle=_redact(handle))
+            return None
+
+    if restaurant_id is None:
+        fallback = _demo_fallback_name()
+        if not fallback:
+            log.info("linking.no_code", handle=_redact(handle))
+            return None
         restaurant = (
             (
                 await session.execute(
-                    select(Restaurant).order_by(Restaurant.created_at).limit(1)
+                    select(Restaurant)
+                    .where(Restaurant.name == fallback)
+                    .order_by(Restaurant.created_at.desc())
+                    .limit(1)
                 )
             )
             .scalars()
             .first()
         )
-    if restaurant is None:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "no restaurants exist — run `make seed`"
+        if restaurant is None:
+            log.warning("linking.demo_fallback_missing", name=fallback)
+            return None
+        log.warning(
+            "linking.demo_fallback_used",
+            handle=_redact(handle),
+            restaurant=fallback,
+            note="LINQ_DEFAULT_RESTAURANT is set — never do this in production",
         )
+        restaurant_id = restaurant.id
 
     contact = OwnerContact(
-        restaurant_id=restaurant.id,
+        restaurant_id=restaurant_id,
         handle=handle,
         chat_id=chat_id,
         service=service,
@@ -311,12 +347,7 @@ async def _bind(
     )
     session.add(contact)
     await session.flush()
-    log.info(
-        "linq.contact_bound",
-        handle=_redact(handle),
-        restaurant=restaurant.name,
-        service=service,
-    )
+    log.info("linking.contact_bound", handle=_redact(handle))
     return contact
 
 

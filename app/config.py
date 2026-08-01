@@ -112,6 +112,11 @@ class Settings(BaseSettings):
     linq_webhook_url: str | None = None
     # Our own line. Shown in onboarding copy so a judge knows who to text.
     linq_phone_number: str | None = None
+    # ⚠️ DEMO ONLY. When set, a phone that texts with no valid linking code is
+    # bound to this restaurant BY NAME. Convenient for a one-kitchen demo and
+    # dangerous anywhere else — the second kitchen to text would receive the
+    # first kitchen's delivery codes. Leave unset in production.
+    linq_default_restaurant: str | None = None
     # How long an owner has to answer before the agent gives up and the market
     # moves on without them. A silent phone must never freeze the exchange.
     approval_timeout_seconds: int = 120
