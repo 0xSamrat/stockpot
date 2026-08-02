@@ -250,6 +250,83 @@ export type DataSources = {
   }[];
 };
 
+/* ---------------------------------------------------------------------------
+ * Payouts — what a kitchen has earned, and getting it to their bank.
+ *
+ * ⚠️ NOTHING HERE CARRIES AN ACCOUNT NUMBER. The API only ever returns
+ * `masked`, and these types have nowhere to put the real thing on purpose.
+ * ------------------------------------------------------------------------ */
+
+export type PayoutBalance = {
+  /** Earned, fee already deducted, not yet sent. */
+  owed_minor: number;
+  /** Raised and waiting on a bank transfer. */
+  pending_minor: number;
+  /** Actually reached their bank, all time. */
+  paid_minor: number;
+  /** Gross sales before the fee, all time. */
+  earned_minor: number;
+  fees_minor: number;
+  currency: string;
+  /** Already formatted — "2.8%". */
+  fee_percent: string;
+  can_cash_out: boolean;
+  headline: string;
+};
+
+export type PayoutAccount = {
+  configured: boolean;
+  method?: "bank" | "upi";
+  account_name?: string;
+  /** "••••5678". The only form that ever leaves the server. */
+  masked?: string;
+  ifsc?: string | null;
+  updated_at?: string | null;
+  note: string;
+};
+
+export type Payout = {
+  id: string;
+  at: string;
+  amount_minor: number;
+  currency: string;
+  status: "pending" | "paid" | "failed";
+  rail: string;
+  /** False on the manual rail, so a screen can say a person is involved. */
+  automatic: boolean;
+  reference: string | null;
+  destination_masked: string | null;
+  paid_at: string | null;
+  failure_reason: string | null;
+  detail: string;
+};
+
+export type StatementLine = {
+  id: string;
+  at: string;
+  /** purchase | sale_payable | fee | adjustment */
+  kind: string;
+  direction: "debit" | "credit";
+  amount_minor: number;
+  currency: string;
+  memo: string | null;
+  listing_id: string | null;
+  /** True once a payout has claimed this line. */
+  settled: boolean;
+};
+
+export type PayoutDue = {
+  payout_id: string;
+  restaurant_id: string;
+  restaurant: string;
+  amount_minor: number;
+  currency: string;
+  destination_masked: string | null;
+  destination_name: string | null;
+  destination_method: string | null;
+  raised_at: string;
+};
+
 /** Money, in the same shape the rest of the app prints it. */
 export function money(minor: number, currency = "INR"): string {
   const symbol =

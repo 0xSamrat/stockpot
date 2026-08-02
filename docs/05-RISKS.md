@@ -218,6 +218,21 @@ Do not architect settlement around it.
   runs on UPI and credit, not cards. The marketplace settlement model is
   what makes cards legitimate here — be ready to explain that, because
   an Indian judge will spot it instantly.
+- **Seller payouts are sent by a human, and the app says so.** Prava has no
+  outbound money endpoint at all (R1, probed 2 Aug), so a person makes each
+  bank transfer and records its reference. The app never claims otherwise: a
+  payout sits at "on its way" until someone types in a real bank reference,
+  and `ManualPayoutRail` is physically incapable of returning "paid". The
+  interface behind it means a vendor that CAN push money to a bank is one new
+  class, not a rewrite. Do not describe payouts as automatic on stage.
+- **We do not verify a seller's bank account.** Nothing we have could. The
+  screen asks the owner to read the last four digits back instead of showing a
+  "verified" tick we have not earned.
+- **`/admin/payouts` is open to any signed-in user.** A single-operator
+  shortcut for a 48-hour build. The control that actually matters is real and
+  tested: a kitchen cannot mark ITS OWN payout paid through the normal app
+  path, because that needs the service key it does not hold. Proper operator
+  accounts are the v2 job.
 
 ## 🔴 CONTINGENCY IF THE PASSKEY NEVER WORKS (R3)
 

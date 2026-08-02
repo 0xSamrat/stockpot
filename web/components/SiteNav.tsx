@@ -23,6 +23,7 @@ const APP_LINKS = [
   { href: "/onboarding", label: "Setup" },
   { href: "/market", label: "Market" },
   { href: "/handover", label: "Handover" },
+  { href: "/earnings", label: "Earnings" },
   { href: "/judge", label: "Judge mode" },
 ];
 

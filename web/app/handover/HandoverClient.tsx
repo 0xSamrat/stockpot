@@ -390,6 +390,22 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                 and says so.
               </p>
               <Note out={chargeOut} />
+
+              {/* ⚠️ THE TRADE IS NOT OVER WHEN THE CARD IS CHARGED. The money
+                  is with Stockpot at this point, not with the seller. Saying
+                  so here — and linking to where it actually lands — is the
+                  difference between an honest flow and one that implies the
+                  two kitchens paid each other. */}
+              {chargeOut?.tone === "ok" && (
+                <p className="note mt-3">
+                  That money is with Stockpot now, not the seller. Their share,
+                  less our fee, is waiting on{" "}
+                  <a href="/earnings" className="a-accent">
+                    the earnings screen
+                  </a>{" "}
+                  to be sent to their bank.
+                </p>
+              )}
             </div>
 
             <div>

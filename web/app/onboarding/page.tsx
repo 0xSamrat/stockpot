@@ -1,7 +1,13 @@
 import Link from "next/link";
 
 import { ArrowRight, Check } from "@/components/icons";
-import { api, money, type OnboardingStep, type Waste } from "@/lib/api";
+import {
+  api,
+  money,
+  type OnboardingStep,
+  type PayoutAccount,
+  type Waste,
+} from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
 import { nextTask, PAYMENT_HREF, PAYMENT_STEP, progress, TASKS } from "@/lib/steps";
 
@@ -40,6 +46,12 @@ export default async function OnboardingPage() {
 
   // Best effort. A missing waste number must never stop this page rendering.
   const waste = await api<Waste>("/onboarding/waste", {
+    headers: serviceHeaders(user.id),
+  }).catch(() => null);
+
+  // Best effort, like the waste number above it. A kitchen must still be able
+  // to finish setting up when the payouts endpoint is having a bad day.
+  const payoutAccount = await api<PayoutAccount>("/payouts/account", {
     headers: serviceHeaders(user.id),
   }).catch(() => null);
 
@@ -271,6 +283,24 @@ export default async function OnboardingPage() {
               </Link>
             </div>
           )}
+
+          {/* The mirror image of the row above: that one is money coming in,
+              this is money going out. Neither is in the walk-through, because
+              a kitchen that only buys never needs this and a kitchen that only
+              sells never needs the card. */}
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-3.5 sm:flex-nowrap">
+            <dt className="w-full shrink-0 text-sm font-semibold sm:w-36">
+              How you get paid
+            </dt>
+            <dd className="min-w-0 flex-1 text-sm text-dim">
+              {payoutAccount?.configured
+                ? `Your money goes to ${payoutAccount.masked}.`
+                : "Only needed if you sell. Buying needs no bank details."}
+            </dd>
+            <Link href="/onboarding/payout" className="a-accent shrink-0 text-sm">
+              {payoutAccount?.configured ? "change" : "set up"}
+            </Link>
+          </div>
         </dl>
       </section>
 
