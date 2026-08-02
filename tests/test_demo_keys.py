@@ -40,13 +40,10 @@ async def client(db_session):
 
 
 @pytest.fixture
-def demo_mode():
-    """DEMO_MODE on for the test, and off again afterwards."""
-    settings = get_settings()
-    before = settings.demo_mode
-    settings.demo_mode = True
-    yield
-    settings.demo_mode = before
+def demo_mode(monkeypatch):
+    """DEMO_MODE on for this test. Opts out of the strict default that
+    conftest applies to everything else."""
+    monkeypatch.setattr(get_settings(), "demo_mode", True)
 
 
 async def _kitchen(db_session, name: str) -> str:

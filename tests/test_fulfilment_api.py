@@ -376,3 +376,68 @@ async def test_the_single_trade_also_names_the_food(client, trade):
 
     assert r.status_code == 200
     assert r.json()["item"] == "Paneer"
+
+
+# ==========================================================================
+# Demo mode — one person, both kitchens
+# ==========================================================================
+#
+# ⚠️ A REAL RELAXATION, WRITTEN DOWN RATHER THAN HIDDEN.
+#
+# A handover needs two parties and a demo has one person at one screen. On a
+# laptop that was solved by holding both seeded cafés' keys; on a public
+# deployment it cannot be, because the key file is gitignored and publishing
+# six kitchens' keys would be the worse trade.
+#
+# So with DEMO_MODE on, either party to a trade may take either side of it.
+# With it off — how production ships — the tests above still hold, and they
+# run with it off because conftest pins it that way.
+
+
+@pytest.fixture
+def demo_mode(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "demo_mode", True)
+
+
+async def test_in_demo_mode_the_buyer_may_drive_the_seller_s_side(
+    client, trade, demo_mode
+):
+    """What Samrat asked for: one person completes the whole handover."""
+    r = await client.post(
+        f"/fulfilment/{trade['listing_id']}/enroute", headers=trade["buyer"]
+    )
+
+    assert r.status_code == 200, r.text
+
+
+async def test_in_demo_mode_the_seller_may_still_not_touch_a_stranger_s_trade(
+    client, db_session, trade, demo_mode
+):
+    """⚠️ THE CHECK THAT NEVER RELAXES. Being in a demo lets you play both
+    sides of YOUR trade. It does not let you into somebody else's — that is
+    the one protecting another kitchen's food and another kitchen's money."""
+    from app.models import Restaurant
+
+    outsider = Restaurant(name="Nosy Kitchen", auto_threshold_minor=100_000)
+    db_session.add(outsider)
+    await db_session.flush()
+    key = await issue_api_key(db_session, restaurant_id=outsider.id)
+    await db_session.flush()
+
+    r = await client.post(
+        f"/fulfilment/{trade['listing_id']}/enroute", headers={"X-API-Key": key}
+    )
+
+    assert r.status_code == 403
+
+
+async def test_with_demo_mode_off_the_roles_are_strict_again(client, trade):
+    """The shipped behaviour. conftest pins DEMO_MODE off, so this is the
+    default every other test in this file runs under."""
+    r = await client.post(
+        f"/fulfilment/{trade['listing_id']}/enroute", headers=trade["buyer"]
+    )
+
+    assert r.status_code == 403
