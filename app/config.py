@@ -189,6 +189,13 @@ class Settings(BaseSettings):
     # The fee comes off the SELLER, never added onto the buyer: the buyer pays
     # the price that won the auction and not a paisa more.
     platform_fee_bps: int = 280
+    # --- How far a kitchen will travel ---
+    # Two numbers, not one: how far I will DRIVE to deliver, and how far I
+    # will ACCEPT a delivery from. A trade needs both sides happy. One shared
+    # figure would force the corner shop and the caterer with a lorry to have
+    # the same opinion. Metres, because `radius_m` on `restaurants` is metres.
+    default_deliver_radius_m: int = 5_000
+    default_accept_radius_m: int = 5_000
     # Which rail sends money to sellers.
     #   manual — a person makes the bank transfer and records the reference.
     #            The only honest option: Prava has no outbound endpoint at all
