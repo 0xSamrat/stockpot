@@ -24,7 +24,51 @@ export default function CountStock({ lines }: { lines: StockLine[] }) {
     Object.fromEntries(lines.map((l) => [l.sku, l.qty])),
   );
   const [busy, setBusy] = useState(false);
+  const [filling, setFilling] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  /*
+    ⚠️ IT FILLS THE BOXES IN. IT DOES NOT SAVE.
+
+    Saving straight from a button would tick "count what is on your shelf" for
+    a shelf nobody looked at, and hand the agent stock it trusts off the back
+    of a click nobody read. You still press Save, and you can change anything
+    first — which is the difference between a shortcut and a lie.
+
+    The numbers come from this kitchen's OWN sales, so a real Square account
+    gets quantities that match what it actually sells.
+  */
+  async function fillItIn() {
+    setFilling(true);
+    setError(null);
+    setNote(null);
+    try {
+      const res = await fetch("/api/onboarding/suggested-stock");
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(
+          typeof body?.detail === "string"
+            ? body.detail
+            : `Could not work out a suggestion (${res.status}).`,
+        );
+      }
+      const suggested: { sku: string; qty: string }[] = body.counts ?? [];
+      if (suggested.length === 0) {
+        setError(body.detail ?? "Nothing to suggest yet.");
+        return;
+      }
+      setValues((was) => ({
+        ...was,
+        ...Object.fromEntries(suggested.map((c) => [c.sku, c.qty])),
+      }));
+      setNote(body.detail);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setFilling(false);
+    }
+  }
 
   async function save() {
     setBusy(true);
@@ -83,6 +127,21 @@ export default function CountStock({ lines }: { lines: StockLine[] }) {
 
   return (
     <div className="mt-8">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <button
+          onClick={fillItIn}
+          disabled={filling || busy}
+          className="btn btn-ghost btn-sm"
+        >
+          {filling ? "Working it out…" : "Fill in sensible numbers"}
+        </button>
+        <span className="text-xs text-faint">
+          Just trying it out? These are worked out from your own sales.
+        </span>
+      </div>
+
+      {note && <p className="note note-warn mb-4">{note}</p>}
+
       <ul className="surface-sunk rows rounded-3xl">
         {lines.map((l) => (
           <li key={l.sku} className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">

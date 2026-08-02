@@ -32,6 +32,7 @@ from app.api.auth import current_restaurant
 from app.brain import store as brain_store
 from app.db import get_session
 from app.models import Item, Restaurant, StockSnapshot
+from app.onboarding.starter import suggest_counts
 
 log = structlog.get_logger("app.api.stock")
 
@@ -113,6 +114,33 @@ async def record_count(
         "taken_at": taken_at.isoformat(),
         "note": "this replaces the previous count for these items",
         "stock": await _positions(session, me.id),
+    }
+
+
+@router.get("/suggested")
+async def suggested(
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """Plausible quantities for someone who has not walked the fridge yet.
+
+    ⚠️ READ-ONLY, ON PURPOSE. It suggests; the owner accepts. Writing here
+    would tick "count what is on your shelf" for a shelf nobody looked at, and
+    put stock the agent trusts behind a button nobody read.
+
+    Built from THIS kitchen's own sales, so a Square account with real orders
+    behind it gets quantities that match what it actually sells.
+    """
+    counts = await suggest_counts(session, me.id)
+    return {
+        "counts": counts,
+        "detail": (
+            "Made-up numbers, sized against your own sales. Change anything "
+            "that looks wrong before you save — this is what your agent will "
+            "trust."
+            if counts
+            else "Nothing to suggest until some sales have come through."
+        ),
     }
 
 

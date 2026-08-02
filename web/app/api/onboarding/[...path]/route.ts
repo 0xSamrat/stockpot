@@ -33,6 +33,7 @@ const ALLOWED: Record<string, string> = {
   rename: "/kitchens/rename",
   location: "/kitchens/location",
   nearby: "/kitchens/nearby",
+  "suggested-stock": "/stock/suggested",
 };
 
 /**
@@ -47,6 +48,7 @@ const ALLOWED_GET: Record<string, string> = {
   "mandate-status": "/onboarding/mandate",
   location: "/kitchens/location",
   nearby: "/kitchens/nearby",
+  "suggested-stock": "/stock/suggested",
 };
 
 export async function POST(

@@ -397,3 +397,87 @@ class TestItListsIngredientsNotJustCountedOnes:
             db_session, kitchen["restaurant"].id
         )
         assert positions == [], "the brain must not see uncounted ingredients"
+
+
+# ==========================================================================
+# Suggested counts — so nobody has to type seven numbers to try the app
+# ==========================================================================
+
+
+class TestSuggestedCounts:
+    """⚠️ IT SUGGESTS, IT DOES NOT SAVE.
+
+    Writing straight to `stock_snapshots` would tick "count what is on your
+    shelf" for a shelf nobody looked at, and hand the agent stock it trusts
+    off the back of a button nobody read.
+    """
+
+    async def test_it_suggests_something_for_every_ingredient(self, client, kitchen):
+        body = (await client.get("/stock/suggested", headers=kitchen["headers"])).json()
+        assert {c["sku"] for c in body["counts"]} == {"paneer", "chicken", "cream"}
+        assert all(float(c["qty"]) > 0 for c in body["counts"])
+
+    async def test_it_writes_nothing(self, client, kitchen, db_session):
+        """The whole point. Ask twice, and the shelf is still uncounted."""
+        from app.brain import store as brain_store
+
+        await client.get("/stock/suggested", headers=kitchen["headers"])
+        await client.get("/stock/suggested", headers=kitchen["headers"])
+
+        assert (
+            await brain_store.current_stock(db_session, kitchen["restaurant"].id)
+        ) == [], "suggesting must never put stock on the shelf"
+
+    async def test_the_same_kitchen_gets_the_same_suggestion(self, client, kitchen):
+        """Deterministic, never random, so a restart does not change it."""
+        first = (
+            await client.get("/stock/suggested", headers=kitchen["headers"])
+        ).json()["counts"]
+        second = (
+            await client.get("/stock/suggested", headers=kitchen["headers"])
+        ).json()["counts"]
+        assert first == second
+
+    async def test_two_kitchens_get_different_suggestions(self, client, db_session):
+        """⚠️ IDENTICAL FRIDGES MEAN A SILENT MARKET. If every kitchen holds
+        the same cover of everything, no signal ever fires and there is
+        nothing to trade."""
+        from app.security.apikeys import issue_api_key
+
+        shapes = []
+        for name in ("Kitchen One", "Kitchen Two"):
+            r = Restaurant(name=name)
+            db_session.add(r)
+            await db_session.flush()
+            for sku, unit in (("paneer", "kg"), ("chicken", "kg"), ("cream", "l")):
+                db_session.add(
+                    Item(restaurant_id=r.id, sku=sku, name=sku.title(), unit=unit)
+                )
+            key = await issue_api_key(db_session, restaurant_id=r.id)
+            await db_session.flush()
+            body = (
+                await client.get("/stock/suggested", headers={"X-API-Key": key})
+            ).json()
+            shapes.append([c["days_of_cover"] for c in body["counts"]])
+
+        assert shapes[0] != shapes[1], "two kitchens were given identical fridges"
+
+    async def test_it_says_the_numbers_are_made_up(self, client, kitchen):
+        body = (await client.get("/stock/suggested", headers=kitchen["headers"])).json()
+        assert "Made-up" in body["detail"]
+
+    async def test_a_kitchen_with_no_ingredients_gets_nothing(self, client, db_session):
+        from app.security.apikeys import issue_api_key
+
+        blank = Restaurant(name="Sold Nothing Ever")
+        db_session.add(blank)
+        await db_session.flush()
+        key = await issue_api_key(db_session, restaurant_id=blank.id)
+        await db_session.flush()
+
+        body = (await client.get("/stock/suggested", headers={"X-API-Key": key})).json()
+        assert body["counts"] == []
+        assert "until some sales" in body["detail"]
+
+    async def test_signed_out_is_refused(self, client):
+        assert (await client.get("/stock/suggested")).status_code == 401
