@@ -38,9 +38,18 @@ export default async function HandoverPage() {
           jargon. Neither belongs on a screen a kitchen owner opens. */}
       <p className="eyebrow">In progress</p>
       <h1 className="h1 mt-1">Deliveries</h1>
-      <p className="mt-2 text-dim">
-        Food changing hands, and the money that follows it. The card is charged
-        only for what actually turned up.
+      <p className="lede mt-2 max-w-2xl">
+        A delivery in progress, from handing the food over to taking the money.
+      </p>
+      {/* ⚠️ SAY WHY BOTH SIDES ARE ON ONE SCREEN, BEFORE ANYONE WONDERS.
+          A handover is two people taking turns. Showing both here is what lets
+          one person drive the whole thing — but arriving cold, it just looks
+          like twice as many buttons as you expected. */}
+      <p className="mt-3 max-w-2xl text-sm leading-relaxed text-dim">
+        Two kitchens take turns here — the one receiving the food and the one
+        bringing it. Normally that is two people on two phones. Both are on
+        this screen so you can walk through the whole thing yourself, and the
+        panel whose turn it is lights up.
       </p>
 
       {error ? (
