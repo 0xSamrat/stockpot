@@ -647,3 +647,115 @@ async def test_a_stranger_cannot_rename_someone_elses_kitchen(client):
 async def test_renaming_signed_out_is_refused(client):
     res = await client.post("/kitchens/rename", json={"name": "Anything"})
     assert res.status_code == 401
+
+
+# ==========================================================================
+# Where a kitchen is, and how far it will travel
+# ==========================================================================
+
+
+async def test_a_new_kitchen_has_no_location_and_says_so(client):
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+
+    res = await client.get("/kitchens/location", headers=svc(user))
+    assert res.status_code == 200
+    body = res.json()
+    assert body["located"] is False
+    assert body["lat"] is None
+    assert "however far away" in body["detail"]
+
+
+async def test_setting_a_location(client):
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+
+    res = await client.post(
+        "/kitchens/location",
+        json={"lat": 12.9716, "lng": 77.5946},
+        headers=svc(user),
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["located"] is True
+    assert body["lat"] == pytest.approx(12.9716)
+    assert "cannot bid on it" in body["detail"]
+
+
+async def test_half_a_coordinate_is_refused(client):
+    """⚠️ Half a location would sit in the database LOOKING set while the
+    distance code rejects it anyway — worse than none at all."""
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+
+    res = await client.post(
+        "/kitchens/location", json={"lat": 12.9716}, headers=svc(user)
+    )
+    assert res.status_code == 422
+    assert "both" in res.json()["detail"]
+
+
+async def test_the_two_radii_save_independently(client):
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+
+    await client.post(
+        "/kitchens/location", json={"deliver_radius_m": 1_500}, headers=svc(user)
+    )
+    body = (await client.get("/kitchens/location", headers=svc(user))).json()
+    assert body["deliver_radius_m"] == 1_500
+    assert body["accept_radius_m"] == 5_000, "the other one must not be touched"
+
+
+async def test_sending_only_the_radius_keeps_the_pin(client):
+    """Every field is optional so a screen can send what changed. None must
+    mean "leave it alone", never "delete it"."""
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+    await client.post(
+        "/kitchens/location",
+        json={"lat": 12.9716, "lng": 77.5946},
+        headers=svc(user),
+    )
+
+    await client.post(
+        "/kitchens/location", json={"accept_radius_m": 9_000}, headers=svc(user)
+    )
+    body = (await client.get("/kitchens/location", headers=svc(user))).json()
+    assert body["located"] is True, "the pin was wiped by a radius-only save"
+    assert body["accept_radius_m"] == 9_000
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"lat": 91, "lng": 0},
+        {"lat": 0, "lng": 181},
+        {"deliver_radius_m": 0},
+        {"deliver_radius_m": 500_000},
+    ],
+)
+async def test_nonsense_is_refused(client, payload):
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+    res = await client.post("/kitchens/location", json=payload, headers=svc(user))
+    assert res.status_code == 422
+
+
+async def test_a_stranger_cannot_move_someone_elses_kitchen(client):
+    alice, bob = uuid.uuid4(), uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Alice's"}, headers=svc(alice))
+    await client.post("/kitchens", json={"name": "Bob's"}, headers=svc(bob))
+
+    await client.post(
+        "/kitchens/location",
+        json={"lat": 12.9716, "lng": 77.5946},
+        headers=svc(bob),
+    )
+    alices = (await client.get("/kitchens/location", headers=svc(alice))).json()
+    assert alices["located"] is False, "Bob moved Alice's kitchen"
+
+
+async def test_setting_a_location_signed_out_is_refused(client):
+    res = await client.post("/kitchens/location", json={"lat": 1, "lng": 1})
+    assert res.status_code == 401

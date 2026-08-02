@@ -327,6 +327,18 @@ export type PayoutDue = {
   raised_at: string;
 };
 
+export type KitchenLocation = {
+  lat: number | null;
+  lng: number | null;
+  /** How far this kitchen will drive to deliver. Metres. */
+  deliver_radius_m: number;
+  /** How far it will accept a delivery from. Metres. */
+  accept_radius_m: number;
+  /** False until both halves of a coordinate are set. */
+  located: boolean;
+  detail: string;
+};
+
 /** Money, in the same shape the rest of the app prints it. */
 export function money(minor: number, currency = "INR"): string {
   const symbol =

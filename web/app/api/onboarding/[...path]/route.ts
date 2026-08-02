@@ -31,6 +31,7 @@ const ALLOWED: Record<string, string> = {
   // Nor is this: renaming is its own explicit act on the kitchen itself, kept
   // off POST /kitchens so a stale tab reloading cannot revert it.
   rename: "/kitchens/rename",
+  location: "/kitchens/location",
 };
 
 /**
@@ -43,6 +44,7 @@ const ALLOWED: Record<string, string> = {
  */
 const ALLOWED_GET: Record<string, string> = {
   "mandate-status": "/onboarding/mandate",
+  location: "/kitchens/location",
 };
 
 export async function POST(

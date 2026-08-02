@@ -17,6 +17,7 @@ between two simultaneous calls loses rather than duplicates.
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 
 import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -32,6 +33,7 @@ from app.api.auth import (
     current_restaurant,
     service_call,
 )
+from app.brain.distance import point_for
 from app.db import get_session
 from app.models import Restaurant
 from app.security.apikeys import issue_api_key
@@ -185,4 +187,92 @@ async def rename(
         restaurant_id=str(restaurant.id),
         name=name,
         detail=f"Your kitchen is now called {name}.",
+    )
+
+
+class LocationRequest(BaseModel):
+    """Where a kitchen is, and how far it will travel.
+
+    Every field optional so a screen can save just the radii, or just the
+    pin, without having to send back values it did not change.
+    """
+
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+    deliver_radius_m: int | None = Field(default=None, ge=100, le=200_000)
+    accept_radius_m: int | None = Field(default=None, ge=100, le=200_000)
+
+
+class LocationResponse(BaseModel):
+    lat: float | None
+    lng: float | None
+    deliver_radius_m: int
+    accept_radius_m: int
+    # True once we can actually judge a distance.
+    located: bool
+    detail: str
+
+
+@router.get("/location", response_model=LocationResponse)
+async def read_location(
+    restaurant: Restaurant = Depends(current_restaurant),
+) -> LocationResponse:
+    return _location_response(restaurant)
+
+
+@router.post("/location", response_model=LocationResponse)
+async def set_location(
+    body: LocationRequest,
+    restaurant: Restaurant = Depends(current_restaurant),
+    session: AsyncSession = Depends(get_session),
+) -> LocationResponse:
+    """Save where this kitchen is, and how far it will travel.
+
+    ⚠️ CLEARING IS DELIBERATELY IMPOSSIBLE HERE. Every field is optional so a
+    screen can send only what changed, which means `None` has to mean "leave
+    it alone" rather than "delete it". A kitchen that wants to disappear from
+    the map is a different action, and nobody has asked for it.
+    """
+    if body.lat is not None and body.lng is not None:
+        # Both or neither. Half a coordinate is worse than none: it would sit
+        # in the database looking set while `point_for` rejects it anyway.
+        restaurant.lat = Decimal(str(body.lat))
+        restaurant.lng = Decimal(str(body.lng))
+    elif (body.lat is None) != (body.lng is None):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "a location needs both a latitude and a longitude",
+        )
+
+    if body.deliver_radius_m is not None:
+        restaurant.deliver_radius_m = body.deliver_radius_m
+    if body.accept_radius_m is not None:
+        restaurant.accept_radius_m = body.accept_radius_m
+
+    await session.commit()
+    log.info(
+        "kitchen.located",
+        restaurant_id=str(restaurant.id),
+        located=restaurant.lat is not None,
+        deliver_radius_m=restaurant.deliver_radius_m,
+        accept_radius_m=restaurant.accept_radius_m,
+    )
+    return _location_response(restaurant)
+
+
+def _location_response(restaurant: Restaurant) -> LocationResponse:
+    located = point_for(restaurant.lat, restaurant.lng) is not None
+    return LocationResponse(
+        lat=float(restaurant.lat) if restaurant.lat is not None else None,
+        lng=float(restaurant.lng) if restaurant.lng is not None else None,
+        deliver_radius_m=restaurant.deliver_radius_m,
+        accept_radius_m=restaurant.accept_radius_m,
+        located=located,
+        detail=(
+            "Kitchens outside your range will not be offered your food, and "
+            "cannot bid on it."
+            if located
+            else "Without a location we cannot judge distance, so every "
+            "kitchen can trade with you — however far away it is."
+        ),
     )
