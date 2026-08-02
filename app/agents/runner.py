@@ -415,17 +415,52 @@ async def run_market_round(
     now: datetime | None = None,
     restaurant_ids: list[uuid.UUID] | None = None,
 ) -> list[AgentTurn]:
-    """Every restaurant except the poster considers one listing.
+    """Every restaurant that cooks with this ingredient considers the listing.
 
-    `restaurant_ids` narrows the field. Without it this picks up EVERY
-    restaurant in the database, which is right for the demo and wrong for a
-    test — one stray row and the market silently grows.
+    `restaurant_ids` narrows the field further. Without it this used to pick up
+    EVERY restaurant in the database — one stray row and the market silently
+    grew.
+
+    ⚠️ A KITCHEN IS ONLY ASKED ABOUT AN INGREDIENT IT ACTUALLY COOKS WITH.
+
+    It used to ask everyone. That was fine with six seeded kitchens and wrong
+    the moment real people started signing up: someone who registers and never
+    finishes setup has no ingredients at all, so the only answer their agent
+    can give is "no". They still appeared by name in every judge-mode result,
+    and every one of those pointless questions costs a model call. A hundred
+    abandoned signups would mean a hundred wasted calls per auction, for ever.
+
+    ⚠️ THE RULE IS "COOKS WITH IT", NOT "HAS SOME RIGHT NOW", and the
+    difference matters in both directions:
+
+        SHORTAGE   someone wants to BUY. Sellers answer, and a seller with an
+                   empty shelf genuinely has nothing to offer today.
+        SURPLUS    someone wants to SELL. BUYERS answer — and a buyer with an
+                   empty shelf is the best customer there is.
+
+    Filtering on stock would therefore be exactly backwards for half the
+    market. Filtering on the ingredient being on their books is right for
+    both: a kitchen that has never cooked with paneer should neither buy it
+    nor sell it. Whether there is any on the shelf today is a judgement for
+    the agent, and "we have none to spare" is a refusal worth showing.
     """
     listing = await session.get(Listing, listing_id)
     if listing is None:
         return []
 
-    stmt = select(Restaurant.id).where(Restaurant.id != listing.restaurant_id)
+    listed_item = await session.get(Item, listing.item_id)
+    if listed_item is None:
+        return []
+
+    stmt = (
+        select(Restaurant.id)
+        .join(Item, Item.restaurant_id == Restaurant.id)
+        .where(
+            Restaurant.id != listing.restaurant_id,
+            Item.sku == listed_item.sku,
+        )
+        .distinct()
+    )
     if restaurant_ids is not None:
         stmt = stmt.where(Restaurant.id.in_(restaurant_ids))
     ids = (await session.execute(stmt)).scalars().all()

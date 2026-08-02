@@ -9,6 +9,7 @@ import {
   type Waste,
 } from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
+import RenameKitchen from "./RenameKitchen";
 import { nextTask, PAYMENT_HREF, PAYMENT_STEP, progress, TASKS } from "@/lib/steps";
 
 export const metadata = { title: "Set up your kitchen" };
@@ -61,7 +62,9 @@ export default async function OnboardingPage() {
   return (
     <div className="wrap wrap-narrow py-8 sm:py-12">
       <p className="eyebrow">Setting up</p>
-      <h1 className="h1 mt-1">{kitchen.name}</h1>
+      <div className="mt-1">
+        <RenameKitchen name={kitchen.name} />
+      </div>
 
       <div className="mt-5 flex items-center gap-3">
         <div

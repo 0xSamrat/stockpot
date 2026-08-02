@@ -28,6 +28,9 @@ const ALLOWED: Record<string, string> = {
   // Not under /onboarding on the API side — it is the real stock endpoint,
   // reached during setup.
   "stock-count": "/stock/count",
+  // Nor is this: renaming is its own explicit act on the kitchen itself, kept
+  // off POST /kitchens so a stale tab reloading cannot revert it.
+  rename: "/kitchens/rename",
 };
 
 /**

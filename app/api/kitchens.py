@@ -19,7 +19,7 @@ from __future__ import annotations
 import uuid
 
 import structlog
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -29,6 +29,7 @@ from app.api.auth import (
     AUTH_USER_HEADER,
     SERVICE_KEY_HEADER,
     UNAUTHORISED,
+    current_restaurant,
     service_call,
 )
 from app.db import get_session
@@ -42,6 +43,16 @@ router = APIRouter(prefix="/kitchens", tags=["kitchens"])
 
 class ClaimRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+
+
+class RenameRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class RenameResponse(BaseModel):
+    restaurant_id: str
+    name: str
+    detail: str
 
 
 class ClaimResponse(BaseModel):
@@ -133,4 +144,45 @@ async def claim(
         name=kitchen.name,
         created=True,
         shadow_mode=kitchen.shadow_mode,
+    )
+
+
+@router.post("/rename", response_model=RenameResponse)
+async def rename(
+    body: RenameRequest,
+    restaurant: Restaurant = Depends(current_restaurant),
+    session: AsyncSession = Depends(get_session),
+) -> RenameResponse:
+    """Let an owner call their kitchen what it is actually called.
+
+    ⚠️ WHY THIS EXISTS. A new kitchen is named from the email address, so
+    signing up as `bombaycanteen@gmail.com` produced "bombaycanteen's Kitchen".
+    That name is not private — it is shown to every other kitchen in the market
+    and to a stranger using judge mode. Making people live with a mangled email
+    address in front of strangers is a poor look for them AND for the demo.
+
+    ⚠️ NOT ON `POST /kitchens`, DELIBERATELY. That endpoint refuses to rename
+    on purpose: the website calls it on every page load, and letting it write
+    the name would mean a stale browser tab could silently rename a kitchen
+    back. Renaming is its own explicit act.
+
+    Uses `current_restaurant`, so it works with a kitchen's own API key AND
+    with the website's service path — and either way it can only ever rename
+    the caller's own kitchen.
+    """
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "a kitchen needs a name"
+        )
+
+    was = restaurant.name
+    restaurant.name = name
+    await session.commit()
+
+    log.info("kitchen.renamed", restaurant_id=str(restaurant.id), was=was, now=name)
+    return RenameResponse(
+        restaurant_id=str(restaurant.id),
+        name=name,
+        detail=f"Your kitchen is now called {name}.",
     )

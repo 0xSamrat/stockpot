@@ -564,3 +564,86 @@ async def test_an_unknown_provider_is_refused(signed_up, client):
 async def test_the_gate_cannot_be_passed_without_signing_in(client):
     res = await client.post("/onboarding/pos", json={"provider": "sample"})
     assert res.status_code == 401
+
+
+# ==========================================================================
+# Renaming — a kitchen should not be stuck with a mangled email address
+# ==========================================================================
+
+
+async def test_an_owner_can_rename_their_kitchen(client, db_session):
+    """A kitchen is first named from the email address, so signing up as
+    bombaycanteen@gmail.com gives "bombaycanteen's Kitchen". That name is shown
+    to every other kitchen and to strangers in judge mode."""
+    user = uuid.uuid4()
+    await client.post(
+        "/kitchens", json={"name": "bombaycanteen's Kitchen"}, headers=svc(user)
+    )
+
+    res = await client.post(
+        "/kitchens/rename", json={"name": "The Bombay Canteen"}, headers=svc(user)
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["name"] == "The Bombay Canteen"
+    assert "now called The Bombay Canteen" in res.json()["detail"]
+
+    state = await client.get("/onboarding/state", headers=svc(user))
+    assert state.json()["restaurant"] == "The Bombay Canteen"
+
+
+async def test_renaming_does_not_make_a_second_kitchen(client, db_session):
+    user = uuid.uuid4()
+    made = await client.post("/kitchens", json={"name": "First"}, headers=svc(user))
+    await client.post("/kitchens/rename", json={"name": "Second"}, headers=svc(user))
+
+    rows = (
+        (
+            await db_session.execute(
+                select(Restaurant).where(Restaurant.auth_user_id == user)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1
+    assert str(rows[0].id) == made.json()["restaurant_id"]
+    assert rows[0].name == "Second"
+
+
+async def test_claiming_again_never_undoes_a_rename(client):
+    """⚠️ THE REGRESSION THIS GUARDS. The website calls POST /kitchens on every
+    page load with a name built from the email. If that call could write the
+    name, a rename would be silently reverted by the next page view."""
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "sam's Kitchen"}, headers=svc(user))
+    await client.post(
+        "/kitchens/rename", json={"name": "The Bombay Canteen"}, headers=svc(user)
+    )
+
+    again = await client.post(
+        "/kitchens", json={"name": "sam's Kitchen"}, headers=svc(user)
+    )
+    assert again.json()["name"] == "The Bombay Canteen", "a page load renamed it back"
+
+
+async def test_a_blank_name_is_refused(client):
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+    res = await client.post("/kitchens/rename", json={"name": "   "}, headers=svc(user))
+    assert res.status_code == 422
+
+
+async def test_a_stranger_cannot_rename_someone_elses_kitchen(client):
+    alice, bob = uuid.uuid4(), uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Alice's"}, headers=svc(alice))
+    await client.post("/kitchens", json={"name": "Bob's"}, headers=svc(bob))
+
+    await client.post("/kitchens/rename", json={"name": "MINE NOW"}, headers=svc(bob))
+
+    alices = await client.get("/onboarding/state", headers=svc(alice))
+    assert alices.json()["restaurant"] == "Alice's", "Bob renamed Alice's kitchen"
+
+
+async def test_renaming_signed_out_is_refused(client):
+    res = await client.post("/kitchens/rename", json={"name": "Anything"})
+    assert res.status_code == 401
