@@ -344,6 +344,26 @@ async def _human_gate(
             return "asked the owner, no answer in time"
         return "waiting for the owner to approve"
 
+    # ⚠️ ONE QUESTION AT A TIME. A PHONE IS NOT A LOG.
+    #
+    # A tick looks at every open auction, so four auctions a kitchen wants to
+    # buy into means four texts landing in the same second — and the owner has
+    # no way to tell which one a "YES" answers. On 2 Aug that arrived as four
+    # identical "buy 5kg of Paneer?" messages every half minute.
+    #
+    # A person can hold one question at a time, so we ask one at a time. The
+    # other auctions are not refused, only left alone; once this one is
+    # answered the next tick picks up whatever is still open.
+    pending = await approvals.pending_for(session, restaurant_id=restaurant_id)
+    if pending is not None:
+        log.info(
+            "agent.owner_already_asked",
+            restaurant_id=str(restaurant_id),
+            waiting_on=str(pending.listing_id),
+            skipped=str(listing_id),
+        )
+        return "already waiting on the owner for another trade"
+
     what = await approvals.describe(session, listing_id)
     row = await approvals.ask(
         session,

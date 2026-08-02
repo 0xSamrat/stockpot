@@ -12,6 +12,7 @@ from app.approvals.service import (
     expire_due,
     needs_approval,
     newest_pending_for_handle,
+    pending_for,
     resolve,
     resolve_by_message,
 )
@@ -28,6 +29,7 @@ __all__ = [
     "expire_due",
     "needs_approval",
     "newest_pending_for_handle",
+    "pending_for",
     "resolve",
     "resolve_by_message",
 ]
