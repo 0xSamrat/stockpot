@@ -308,6 +308,49 @@ def _idempotency_key(restaurant_id: uuid.UUID, entry_ids: list[uuid.UUID]) -> st
     return f"payout:{digest[:40]}"
 
 
+async def _key_for_attempt(
+    session: AsyncSession, base: str
+) -> tuple[str, Payout | None]:
+    """The key this attempt should use, and any payout that already owns it.
+
+    ⚠️ A FAILED ATTEMPT MUST NOT BLOCK A NEW ONE, and this is the whole reason
+    the function exists.
+
+    The base key is derived from the ledger line ids, which do NOT change when
+    a failed payout releases them. So after a bank rejection the next cash-out
+    derives exactly the same key, collides with the dead payout, and hands it
+    straight back — the balance says the money is owed while every attempt to
+    send it returns "already raised". The seller could never be paid again.
+    Found by `scripts/payout-walkthrough.sh`; the unit tests had checked the
+    balance came back but never tried to cash out afterwards.
+
+    So: a live payout on this key is a genuine duplicate and is returned. If
+    every previous attempt failed, this is a retry and gets its own key.
+    """
+    previous = (
+        (
+            await session.execute(
+                select(Payout)
+                .where(Payout.idempotency_key.startswith(base))
+                .order_by(Payout.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not previous:
+        return base, None
+
+    live = [p for p in previous if p.status != "failed"]
+    if live:
+        return live[-1].idempotency_key, live[-1]
+
+    # Every prior attempt on these exact lines failed. Number the retry so it
+    # is still deterministic — two racers see the same history and derive the
+    # same key, so the unique index still catches one of them.
+    return f"{base}:r{len(previous)}", None
+
+
 async def request_payout(
     session: AsyncSession,
     rail: PayoutRail,
@@ -360,12 +403,20 @@ async def request_payout(
         )
 
     entry_ids = [e.id for e in locked]
-    key = idempotency_key or _idempotency_key(restaurant_id, entry_ids)
 
     # ---- 2. an identical request already handled? -----------------------
-    already = (
-        await session.execute(select(Payout).where(Payout.idempotency_key == key))
-    ).scalar_one_or_none()
+    if idempotency_key:
+        # An explicit key is the caller's own promise about what counts as the
+        # same request, so it is taken at face value.
+        key = idempotency_key
+        already = (
+            await session.execute(select(Payout).where(Payout.idempotency_key == key))
+        ).scalar_one_or_none()
+    else:
+        key, already = await _key_for_attempt(
+            session, _idempotency_key(restaurant_id, entry_ids)
+        )
+
     if already is not None:
         return PayoutOutcome(
             payout=already,

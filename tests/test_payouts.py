@@ -92,7 +92,16 @@ class TestTheDestination:
             account=ACCOUNT,
             ifsc="HDFC0001234",
         )
-        row = (await db_session.execute(select(PayoutAccount))).scalar_one()
+        # Scoped to this kitchen. Querying the whole table made this depend on
+        # whatever else happened to be in the database — a walkthrough script
+        # that died mid-run once broke it.
+        row = (
+            await db_session.execute(
+                select(PayoutAccount).where(
+                    PayoutAccount.restaurant_id == seeded["seller"].id
+                )
+            )
+        ).scalar_one()
         as_text = " ".join(str(v) for v in row.__dict__.values())
         assert ACCOUNT not in as_text
         assert row.details_enc != ACCOUNT
@@ -131,7 +140,17 @@ class TestTheDestination:
                 account=account,
                 ifsc="HDFC0001234",
             )
-        rows = (await db_session.execute(select(PayoutAccount))).scalars().all()
+        rows = (
+            (
+                await db_session.execute(
+                    select(PayoutAccount).where(
+                        PayoutAccount.restaurant_id == seeded["seller"].id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
         assert len(rows) == 1
         assert rows[0].masked == "••••9999"
 
@@ -572,6 +591,86 @@ class TestWhenItFails:
         await mark_failed(db_session, payout_id=out.payout.id, reason="wrong account")
         with pytest.raises(PayoutError, match="failed"):
             await mark_paid(db_session, payout_id=out.payout.id, reference="SBIN1")
+
+    async def test_the_seller_can_be_paid_after_a_failed_transfer(
+        self, db_session, seller
+    ):
+        """⚠️ REGRESSION. This bug stranded a seller's money permanently.
+
+        The idempotency key is derived from the ledger line ids, and those do
+        NOT change when a failed payout releases them. So the next cash-out
+        derived the same key, collided with the dead payout and handed it
+        straight back: the balance said the money was owed, and every attempt
+        to send it answered "already raised".
+
+        Found by scripts/payout-walkthrough.sh, not by the tests — the old
+        failure test checked the balance came back but never tried to actually
+        cash out afterwards. Which is the whole point of the walkthrough.
+        """
+        await earn(db_session, seller.id, gross=100_000, fee=2_800)
+        first = await request_payout(
+            db_session, ManualPayoutRail(), restaurant_id=seller.id
+        )
+        await mark_failed(
+            db_session, payout_id=first.payout.id, reason="account closed"
+        )
+
+        second = await request_payout(
+            db_session, ManualPayoutRail(), restaurant_id=seller.id
+        )
+        assert second.raised, "the money must be sendable again"
+        assert second.payout.id != first.payout.id, "a new payout, not the dead one"
+        assert second.payout.status == "pending"
+        assert second.payout.amount_minor == 97_200
+
+        paid = await mark_paid(
+            db_session, payout_id=second.payout.id, reference="SBIN0428817"
+        )
+        assert paid.status == "paid"
+        b = await balance(db_session, restaurant_id=seller.id)
+        assert b.owed_minor == 0
+        assert b.paid_minor == 97_200
+
+    async def test_repeated_failures_still_allow_a_further_attempt(
+        self, db_session, seller
+    ):
+        """Three bad account numbers in a row must not strand the money."""
+        await earn(db_session, seller.id, gross=100_000, fee=2_800)
+        seen = set()
+        for _ in range(3):
+            out = await request_payout(
+                db_session, ManualPayoutRail(), restaurant_id=seller.id
+            )
+            assert out.raised
+            assert out.payout.id not in seen, "each attempt is its own payout"
+            seen.add(out.payout.id)
+            await mark_failed(
+                db_session, payout_id=out.payout.id, reason="wrong account"
+            )
+
+        b = await balance(db_session, restaurant_id=seller.id)
+        assert b.owed_minor == 97_200, "still owed, never lost"
+
+    async def test_a_genuine_duplicate_is_still_refused_after_a_failure(
+        self, db_session, seller
+    ):
+        """The fix must not weaken the guarantee it sits next to: while a
+        payout is live, asking again must not raise a second one."""
+        await earn(db_session, seller.id, gross=100_000, fee=2_800)
+        first = await request_payout(
+            db_session, ManualPayoutRail(), restaurant_id=seller.id
+        )
+        await mark_failed(db_session, payout_id=first.payout.id, reason="bad account")
+        second = await request_payout(
+            db_session, ManualPayoutRail(), restaurant_id=seller.id
+        )
+        third = await request_payout(
+            db_session, ManualPayoutRail(), restaurant_id=seller.id
+        )
+        assert not third.raised or third.payout.id == second.payout.id
+        payouts = await list_payouts(db_session, restaurant_id=seller.id)
+        live = [p for p in payouts if p.status != "failed"]
+        assert len(live) == 1, f"expected one live payout, got {len(live)}"
 
     async def test_failing_twice_is_harmless(self, db_session, seller):
         await earn(db_session, seller.id, gross=100_000, fee=2_800)
