@@ -186,3 +186,224 @@ class TestWhetherTheyCanTrade:
         )
         assert why[0].isdigit(), why
         assert "_" not in why
+
+
+# ==========================================================================
+# The rule, where it actually bites
+# ==========================================================================
+
+
+class TestTheBidRule:
+    """`validate_bid` is pure — views in, verdict out. Distance is worked out
+    by the caller and passed in, so these are plain unit tests."""
+
+    def _views(self):
+        from datetime import UTC, datetime, timedelta
+        from decimal import Decimal
+
+        from app.exchange.bidding import BidView, ListingKind, ListingView
+        from app.exchange.state import ListingStatus
+
+        now = datetime.now(UTC)
+        listing = ListingView(
+            listing_id="l1",
+            restaurant_id="seller",
+            kind=ListingKind.SURPLUS,
+            status=ListingStatus.OPEN,
+            qty=Decimal("10"),
+            unit="kg",
+            reserve_minor=10_000,
+            currency="INR",
+            closes_at=now + timedelta(minutes=5),
+        )
+        bid = BidView(
+            bid_id="b1",
+            listing_id="l1",
+            restaurant_id="buyer",
+            price_minor=12_000,
+            currency="INR",
+            qty=Decimal("10"),
+            created_at=now,
+        )
+        return listing, bid, now
+
+    def test_a_close_bid_is_accepted(self):
+        from app.exchange.bidding import validate_bid
+
+        listing, bid, now = self._views()
+        v = validate_bid(
+            listing, bid, now=now, within_delivery_range=True, range_note="3.1 km apart"
+        )
+        assert v.ok
+
+    def test_a_far_bid_is_refused(self):
+        """⚠️ THE RULE. run_market_round declines to ASK a far kitchen, but
+        anyone with an API key can call the exchange directly. Without this,
+        "radius-limited" is a claim with nothing behind it."""
+        from app.exchange.bidding import Rejection, validate_bid
+
+        listing, bid, now = self._views()
+        v = validate_bid(
+            listing,
+            bid,
+            now=now,
+            within_delivery_range=False,
+            range_note="127.4 km apart — further than 5.0 km",
+        )
+        assert not v.ok
+        assert v.rejection is Rejection.TOO_FAR
+
+    def test_the_refusal_says_how_far(self):
+        """A bare "too far" tells an owner nothing. The number is the point."""
+        from app.exchange.bidding import validate_bid
+
+        listing, bid, now = self._views()
+        v = validate_bid(
+            listing,
+            bid,
+            now=now,
+            within_delivery_range=False,
+            range_note="127.4 km apart — further than 5.0 km",
+        )
+        assert "127.4 km" in v.reason
+        assert "too far" in v.reason.lower()
+
+    def test_distance_is_assumed_fine_when_not_supplied(self):
+        """Every existing caller passes nothing, so the default must not
+        start refusing bids that used to be legal."""
+        from app.exchange.bidding import validate_bid
+
+        listing, bid, now = self._views()
+        assert validate_bid(listing, bid, now=now).ok
+
+    def test_being_close_does_not_rescue_an_otherwise_bad_bid(self):
+        """The new rule must not become a way past the old ones."""
+        from dataclasses import replace
+
+        from app.exchange.bidding import Rejection, validate_bid
+
+        listing, bid, now = self._views()
+        # `replace`, not `__dict__` — these views are slotted dataclasses.
+        too_cheap = replace(bid, price_minor=1)
+        v = validate_bid(
+            listing, too_cheap, now=now, within_delivery_range=True, range_note="1 km"
+        )
+        assert not v.ok
+        assert v.rejection is Rejection.BELOW_RESERVE
+
+
+# ==========================================================================
+# End to end, through the real exchange
+# ==========================================================================
+
+
+class TestThroughTheRealExchange:
+    """The unit tests above prove the rule. These prove it is WIRED UP —
+    that `place_bid` actually works the distance out and hands it over."""
+
+    async def _listing(self, db_session, redis, seeded):
+        from app.exchange import service as exchange_service
+        from app.exchange.bidding import ListingKind
+
+        return await exchange_service.create_listing(
+            db_session,
+            redis,
+            restaurant_id=seeded["seller"].id,
+            kind=ListingKind.SURPLUS,
+            item_id=seeded["item"].id,
+            qty=seeded["qty"],
+            unit="kg",
+            reserve_minor=100_000,
+            currency="INR",
+            closes_in_seconds=60,
+        )
+
+    async def test_a_bid_from_across_the_state_is_refused(
+        self, db_session, redis, seeded
+    ):
+        from app.exchange import service as exchange_service
+        from app.exchange.bidding import Rejection
+        from app.exchange.service import BidRejected
+
+        seeded["seller"].lat, seeded["seller"].lng = 12.9716, 77.5946  # Bengaluru
+        seeded["buyer"].lat, seeded["buyer"].lng = 12.2958, 76.6394  # Mysore, ~127km
+        await db_session.flush()
+
+        listing = await self._listing(db_session, redis, seeded)
+        with pytest.raises(BidRejected) as caught:
+            await exchange_service.place_bid(
+                db_session,
+                redis,
+                listing_id=listing.id,
+                restaurant_id=seeded["buyer"].id,
+                price_minor=120_000,
+                currency="INR",
+                qty=seeded["qty"],
+            )
+        assert caught.value.rejection is Rejection.TOO_FAR
+        # And it tells the owner HOW far, not just "no".
+        assert "km apart" in str(caught.value), str(caught.value)
+
+    async def test_a_bid_from_across_town_is_accepted(self, db_session, redis, seeded):
+        from app.exchange import service as exchange_service
+
+        seeded["seller"].lat, seeded["seller"].lng = 12.9716, 77.5946
+        seeded["buyer"].lat, seeded["buyer"].lng = 12.9352, 77.6245  # ~5.2km
+        seeded["seller"].deliver_radius_m = 10_000
+        seeded["buyer"].accept_radius_m = 10_000
+        await db_session.flush()
+
+        listing = await self._listing(db_session, redis, seeded)
+        bid = await exchange_service.place_bid(
+            db_session,
+            redis,
+            listing_id=listing.id,
+            restaurant_id=seeded["buyer"].id,
+            price_minor=120_000,
+            currency="INR",
+            qty=seeded["qty"],
+        )
+        assert bid.id is not None
+
+    async def test_a_kitchen_with_no_location_can_still_trade(
+        self, db_session, redis, seeded
+    ):
+        """⚠️ EVERY KITCHEN HAD AN EMPTY LOCATION THE DAY THIS SHIPPED.
+        Refusing on unknown would have emptied the market."""
+        from app.exchange import service as exchange_service
+
+        listing = await self._listing(db_session, redis, seeded)
+        bid = await exchange_service.place_bid(
+            db_session,
+            redis,
+            listing_id=listing.id,
+            restaurant_id=seeded["buyer"].id,
+            price_minor=120_000,
+            currency="INR",
+            qty=seeded["qty"],
+        )
+        assert bid.id is not None
+
+    async def test_the_seller_radius_binds_too(self, db_session, redis, seeded):
+        """The seller will only drive 1km; the buyer would accept from 50km.
+        The seller has to do the driving, so their limit holds."""
+        from app.exchange import service as exchange_service
+        from app.exchange.service import BidRejected
+
+        seeded["seller"].lat, seeded["seller"].lng = 12.9716, 77.5946
+        seeded["buyer"].lat, seeded["buyer"].lng = 12.9352, 77.6245  # ~5.2km
+        seeded["seller"].deliver_radius_m = 1_000
+        seeded["buyer"].accept_radius_m = 50_000
+        await db_session.flush()
+
+        listing = await self._listing(db_session, redis, seeded)
+        with pytest.raises(BidRejected):
+            await exchange_service.place_bid(
+                db_session,
+                redis,
+                listing_id=listing.id,
+                restaurant_id=seeded["buyer"].id,
+                price_minor=120_000,
+                currency="INR",
+                qty=seeded["qty"],
+            )

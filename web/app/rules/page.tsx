@@ -166,6 +166,38 @@ export default function RulesPage() {
         />
 
         <Section
+          icon={<Truck className="h-4 w-4" />}
+          title="How far food will travel"
+          lead="Somebody has to drive it, so distance is a rule and not a hope."
+          rules={[
+            {
+              rule: "You set two distances, not one",
+              why: "How far you will drive to deliver, and how far you will accept a delivery from. They are different questions — a corner shop that will walk 500m and a caterer with a van should not be forced to share a number.",
+            },
+            {
+              rule: "The stricter of the two wins",
+              why: "A trade only happens if both kitchens are happy with the distance. Your limit is yours; nobody can talk you past it.",
+            },
+            {
+              rule: "Food close to its date travels less far",
+              why: "Something with a day left goes 5km, three days left goes 15km. It only ever shortens the trip — a long shelf life never stretches your own limit.",
+            },
+            {
+              rule: "A kitchen too far away is never even asked",
+              why: "It saves everyone time, and saves us paying an AI to be told what a subtraction already knew.",
+            },
+            {
+              rule: "And if it bids anyway, the bid is refused",
+              why: "Not asking is politeness. This is the rule. The refusal tells you exactly how far apart you were.",
+            },
+            {
+              rule: "If either of you has not set a location, the trade is allowed",
+              why: "We will not guess. Screens say \u201clocation not set\u201d rather than pretending to know, so you can see why a far-away kitchen got through.",
+            },
+          ]}
+        />
+
+        <Section
           icon={<Card className="h-4 w-4" />}
           title="Money"
           lead="The part that has to be right."
@@ -318,14 +350,6 @@ export default function RulesPage() {
             rather list them than let you find out.
           </p>
           <dl className="rows mt-4">
-            <div className="py-3.5 first:pt-0">
-              <dt className="font-medium">Nothing checks how far apart two kitchens are</dt>
-              <dd className="mt-1 text-sm leading-relaxed text-dim">
-                A kitchen on the other side of the country can bid and win. The
-                demo kitchens are all assumed to be one neighbourhood. This is
-                the next thing being built.
-              </dd>
-            </div>
             <div className="py-3.5">
               <dt className="font-medium">Nobody moves the food but a person</dt>
               <dd className="mt-1 text-sm leading-relaxed text-dim">
