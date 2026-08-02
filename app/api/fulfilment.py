@@ -33,6 +33,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import current_restaurant
+from app.bus import (
+    DeliveryConfirmed,
+    DeliveryEnroute,
+    Event,
+    EventType,
+    SettlementCharged,
+    make_redis,
+    publish,
+)
 from app.clients.prava import HttpPravaClient, PravaError
 from app.config import get_settings
 from app.db import get_session
@@ -200,6 +209,30 @@ async def my_code(
     return {"code": code, "tell_this_to_the_seller_in_person": True}
 
 
+async def _announce(event_type: EventType, event: Event) -> None:
+    """Put a delivery event on the market feed.
+
+    ⚠️ IT MAY NEVER RAISE INTO A DELIVERY. Same rule as the text messages: a
+    feed is a nicety layered on a market that must run without it. If Redis is
+    down the food still changes hands and the card is still charged; the screen
+    just misses a line.
+
+    ⚠️ THESE EVENTS EXISTED AND WERE NEVER SENT. `DeliveryEnroute`,
+    `DeliveryConfirmed` and `SettlementCharged` were defined in app/bus/events.py
+    and published by nothing, so the live market screen went silent at exactly
+    the moment the product does the thing it exists to do. The visible symptom
+    was a permanent "₹0.00 settled on screen" — the screen adds up charge
+    events, and no charge event had ever been sent.
+    """
+    redis = make_redis()
+    try:
+        await publish(redis, event_type, event)
+    except Exception:  # noqa: BLE001 - a feed must not break a trade
+        log.warning("fulfilment.announce_failed", event_type=str(event_type))
+    finally:
+        await redis.aclose()
+
+
 @router.post("/{listing_id}/enroute")
 async def enroute(
     listing_id: uuid.UUID,
@@ -226,6 +259,15 @@ async def enroute(
     await session.commit()
 
     code_row = await session.get(DeliveryCode, listing_id)
+    if code_row and code_row.window_closes_at:
+        await _announce(
+            EventType.DELIVERY_ENROUTE,
+            DeliveryEnroute(
+                listing_id=str(listing_id),
+                delivery_id=str(delivery.id),
+                window_closes_at=code_row.window_closes_at,
+            ),
+        )
     return {
         "enroute_at": delivery.enroute_at.isoformat() if delivery.enroute_at else None,
         "window_closes_at": (
@@ -287,6 +329,16 @@ async def inspect(
     except DeliveryError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     await session.commit()
+
+    await _announce(
+        EventType.DELIVERY_CONFIRMED,
+        DeliveryConfirmed(
+            listing_id=str(listing_id),
+            delivery_id=str(delivery.id),
+            accepted_qty=delivery.accepted_qty,
+            outcome=str(delivery.outcome),
+        ),
+    )
 
     return {
         "outcome": delivery.outcome,
@@ -387,6 +439,19 @@ async def charge(
     finally:
         await client.aclose()
     await session.commit()
+
+    # ⚠️ THE ONE THE MARKET SCREEN COUNTS. Its "settled on screen" total is a
+    # sum of these, so with nothing published it read ₹0.00 for ever — money
+    # moving in the ledger and the demo showing none of it.
+    await _announce(
+        EventType.SETTLEMENT_CHARGED,
+        SettlementCharged(
+            listing_id=str(listing_id),
+            charge_id=str(outcome.charge.id),
+            amount_minor=outcome.charge.amount_minor,
+            currency=outcome.charge.currency,
+        ),
+    )
 
     delivery = (
         await session.execute(select(Delivery).where(Delivery.listing_id == listing_id))

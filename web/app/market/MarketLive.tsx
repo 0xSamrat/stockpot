@@ -26,14 +26,23 @@ type Event = {
   data: Record<string, unknown>;
 };
 
+/*
+  ⚠️ THESE NAMES MUST MATCH `EventType` IN app/bus/events.py, EXACTLY.
+
+  Three of them did not. The screen listened for "charge.succeeded",
+  "delivery.verified" and "delivery.inspected"; the server has never had any of
+  those. A named SSE listener for a name nobody sends is silent for ever, and
+  silent in the way that looks like nothing is happening rather than like a
+  bug — which is how "₹0.00 settled on screen" survived so long. Anything added
+  here needs its twin in the enum, and a test that walks a real delivery.
+*/
 const LABELS: Record<string, string> = {
   "listing.published": "auction opened",
   "bid.placed": "bid",
   "listing.closed": "auction closed",
   "delivery.enroute": "driver set off",
-  "delivery.verified": "code accepted",
-  "delivery.inspected": "inspected",
-  "charge.succeeded": "card charged",
+  "delivery.confirmed": "delivery checked",
+  "settlement.charged": "card charged",
   "judge.request": "someone asked the market",
 };
 
@@ -41,7 +50,9 @@ const TONE: Record<string, string> = {
   "listing.published": "text-warn",
   "bid.placed": "text-accent",
   "listing.closed": "text-go",
-  "charge.succeeded": "text-go",
+  "delivery.enroute": "text-warn",
+  "delivery.confirmed": "text-accent",
+  "settlement.charged": "text-go",
 };
 
 /**
@@ -98,9 +109,8 @@ export default function MarketLive({
       "bid.placed",
       "listing.closed",
       "delivery.enroute",
-      "delivery.verified",
-      "delivery.inspected",
-      "charge.succeeded",
+      "delivery.confirmed",
+      "settlement.charged",
       "judge.request",
     ];
 
@@ -149,7 +159,7 @@ export default function MarketLive({
   }, []);
 
   const charged = events
-    .filter((e) => e.type === "charge.succeeded")
+    .filter((e) => e.type === "settlement.charged")
     .reduce((sum, e) => sum + (Number(e.data.amount_minor) || 0), 0);
 
   return (
@@ -287,7 +297,24 @@ function Detail({
       </p>
     );
   }
-  if (type === "charge.succeeded") {
+  if (type === "delivery.enroute") {
+    return (
+      <p className="mt-1 text-sm text-dim">
+        on the way — the buyer&apos;s code works for the next two hours
+      </p>
+    );
+  }
+  if (type === "delivery.confirmed") {
+    const outcome = s("outcome");
+    return (
+      <p className="mt-1 text-sm text-dim">
+        {outcome === "rejected"
+          ? "nothing usable turned up — nothing to pay"
+          : `${s("accepted_qty") ?? ""} accepted${outcome === "partial" ? " (short)" : ""}`}
+      </p>
+    );
+  }
+  if (type === "settlement.charged") {
     return (
       <p className="mt-1 text-sm text-go">
         {money(Number(data.amount_minor) || 0, s("currency") ?? "INR")} — paid
