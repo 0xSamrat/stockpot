@@ -36,3 +36,4 @@ uv.lock.bak
 
 # ngrok auth token — repo-local on purpose, never committed
 ngrok.yml
+.vercel
