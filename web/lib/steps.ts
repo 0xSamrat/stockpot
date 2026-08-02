@@ -29,6 +29,15 @@ export type Task = {
   action: string;
   /** One line saying what happens after, so nothing is a surprise. */
   after: string;
+  /**
+   * One or two words for the progress track. The API's own step names are
+   * sentences — "Where you are, and how far you go" — which read well as a
+   * heading and not at all as a dot on a line.
+   */
+  label: string;
+  /** Why it is worth doing, on the hub card. Written for someone who has
+   *  never seen the app and is deciding whether to bother. */
+  why: string;
   /** Optional steps never block. The app works without them. */
   optional?: boolean;
 };
@@ -39,6 +48,8 @@ export const TASKS: Task[] = [
     href: "/onboarding/pos",
     action: "Connect",
     after: "We read what you sold, and work out what you use.",
+    label: "Sales",
+    why: "Everything else is built from what you actually sell. Nothing works until this has something to read.",
   },
   {
     // ⚠️ SECOND, AND ON THE MAIN PATH — it was neither, and that was wrong.
@@ -58,24 +69,33 @@ export const TASKS: Task[] = [
     href: "/onboarding/location",
     action: "Set where you are",
     after: "Kitchens too far away are kept out of your auctions entirely.",
+    label: "Location",
+    why: "Somebody has to drive. Until you set this, a kitchen 200km away can trade with you.",
   },
   {
     step: 5,
     href: "/onboarding/stock",
     action: "Count stock",
     after: "Your agent learns what you can actually sell today.",
+    label: "Stock",
+    why: "Your agent will not sell what you cannot spare. This is how it knows.",
   },
   {
     step: 7,
     href: "/onboarding/phone",
     action: "Link phone",
     after: "A text arrives when a trade is too big to go through on its own.",
+    label: "Phone",
+    why: "Big spends ask you first, by text. Reply YES or NO and the agent carries on.",
   },
   {
     step: 4,
     href: "/onboarding/go-live",
     action: "Start trading",
-    after: "Your agent starts bidding for real. You can switch it back anytime.",
+    after:
+      "Your agent starts bidding for real. You can switch it back anytime.",
+    label: "Go live",
+    why: "Until you do this your agent only watches and writes down what it would have done. Nothing it decides costs you anything.",
   },
 ];
 
@@ -118,7 +138,10 @@ export function taskAfter(step: number, steps: OnboardingStep[]): Task | null {
 }
 
 /** How far along, counting only things the person actually does. */
-export function progress(steps: OnboardingStep[]): { done: number; total: number } {
+export function progress(steps: OnboardingStep[]): {
+  done: number;
+  total: number;
+} {
   const byId = new Map(steps.map((s) => [s.step, s]));
   return {
     done: TASKS.filter((t) => byId.get(t.step)?.done).length,

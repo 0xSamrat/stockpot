@@ -1,4 +1,5 @@
 import { requireKitchen } from "@/lib/session";
+import { taskAfter } from "@/lib/steps";
 import StepFrame from "../StepFrame";
 import ConnectPos from "./ConnectPos";
 
@@ -25,6 +26,7 @@ export default async function ConnectPosPage() {
       <ConnectPos
         connected={step?.done ? (step.detail ?? null) : null}
         lastSyncedAt={step?.last_synced_at}
+        nextHref={taskAfter(1, state.steps)?.href ?? "/onboarding"}
       />
     </StepFrame>
   );

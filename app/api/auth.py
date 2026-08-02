@@ -101,6 +101,28 @@ async def current_restaurant(
     return restaurant
 
 
+async def optional_restaurant(
+    x_api_key: str | None = Header(default=None, alias=API_KEY_HEADER),
+    x_service_key: str | None = Header(default=None, alias=SERVICE_KEY_HEADER),
+    x_auth_user: str | None = Header(default=None, alias=AUTH_USER_HEADER),
+    session: AsyncSession = Depends(get_session),
+) -> Restaurant | None:
+    """The authenticated restaurant, or None. Never raises.
+
+    For endpoints that must serve a stranger AND an owner — judge mode is the
+    only one. A stranger with no account types what they ran out of and watches
+    the agents bid, which is on the never-cut list; an owner doing the same
+    thing on the same screen should get an auction that belongs to THEM.
+
+    `current_restaurant` cannot do this: it 401s, which would shut the door on
+    the stranger. Same two ways in, same order, no exception.
+    """
+    restaurant = await restaurant_for_key(session, x_api_key)
+    if restaurant is None:
+        restaurant = await service_restaurant(session, x_service_key, x_auth_user)
+    return restaurant
+
+
 def forbid_impersonation(claimed_id: str | None, actual: Restaurant) -> None:
     """If a body still carries a restaurant_id, it must match the key.
 

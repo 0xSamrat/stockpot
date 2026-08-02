@@ -26,11 +26,19 @@ function agoText(iso: string | null | undefined): string | null {
 export default function ConnectPos({
   connected,
   lastSyncedAt,
+  nextHref,
 }: {
   /** The provider already connected, if any. */
   connected: string | null;
   /** When the till was last read. */
   lastSyncedAt?: string | null;
+  /**
+   * Where finishing this step leads. Computed on the server, which is the only
+   * place that knows what is still outstanding — and passed in so that
+   * succeeding here carries you onward instead of dropping you back on the hub
+   * to work out your own next move.
+   */
+  nextHref: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"square" | "sample" | null>(null);
@@ -56,7 +64,8 @@ export default function ConnectPos({
         body: "{}",
       });
       const body = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(body?.detail ?? `Could not refresh (${res.status}).`);
+      if (!res.ok)
+        throw new Error(body?.detail ?? `Could not refresh (${res.status}).`);
       setRefreshed(body?.detail ?? "Up to date.");
       router.refresh();
     } catch (err) {
@@ -98,7 +107,7 @@ export default function ConnectPos({
         return;
       }
 
-      router.push("/onboarding");
+      router.push(nextHref);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -106,55 +115,10 @@ export default function ConnectPos({
     }
   }
 
-  return (
-    <div className="mt-8 space-y-5">
-      {result && (
-        <div className="note note-ok rounded-3xl p-5">
-          <p className="flex items-center gap-2 font-semibold">
-            <Check className="h-4 w-4" />
-            Connected
-          </p>
-          <p className="mt-1 text-dim">{result}</p>
-          <a href="/onboarding" className="btn btn-primary btn-sm mt-3">
-            Back to setup
-          </a>
-        </div>
-      )}
-
-      {connected && !result && (
-        <div className="note note-ok rounded-3xl p-5">
-          <p className="flex items-center gap-2 font-semibold">
-            <Check className="h-4 w-4" />
-            Connected{connected === "square" ? " to Square" : ""}
-          </p>
-          <p className="mt-1 text-dim">
-            {connected === "square"
-              ? "Sales will appear as they are rung up. Square cannot backdate, so an account made today starts empty."
-              : "Running on sample sales. Connect Square below whenever you are ready and it will use your real figures instead."}
-          </p>
-
-          {connected === "square" && (
-            <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3">
-              <span className="text-sm text-dim">
-                {agoText(lastSyncedAt)
-                  ? `Last updated ${agoText(lastSyncedAt)}`
-                  : "Not read yet"}
-                {" · checks itself every 30 minutes"}
-              </span>
-              <button
-                onClick={refresh}
-                disabled={refreshing}
-                className="btn btn-quiet btn-sm"
-              >
-                {refreshing ? "Refreshing…" : "Refresh now"}
-              </button>
-            </div>
-          )}
-
-          {refreshed && <p className="mt-2 text-sm text-go">{refreshed}</p>}
-        </div>
-      )}
-
+  /* The two ways in. Written once; where they appear depends on whether the
+     step is already finished. */
+  const ways = (
+    <>
       <section className="surface-sunk rounded-3xl p-5 sm:p-6">
         <h2 className="flex items-center gap-2 font-semibold">
           <Store className="h-4 w-4 text-accent" />
@@ -195,6 +159,77 @@ export default function ConnectPos({
           {busy === "sample" ? "Setting up…" : "Use sample sales"}
         </button>
       </section>
+    </>
+  );
+
+  return (
+    <div className="mt-8 space-y-5">
+      {result && (
+        <div className="note note-ok rounded-3xl p-5">
+          <p className="flex items-center gap-2 font-semibold">
+            <Check className="h-4 w-4" />
+            Connected
+          </p>
+          <p className="mt-1 text-dim">{result}</p>
+          <a href={nextHref} className="btn btn-accent btn-sm mt-3">
+            Next step
+          </a>
+        </div>
+      )}
+
+      {connected && !result && (
+        <div className="note note-ok rounded-3xl p-5">
+          <p className="flex items-center gap-2 font-semibold">
+            <Check className="h-4 w-4" />
+            Connected{connected === "square" ? " to Square" : ""}
+          </p>
+          <p className="mt-1 text-dim">
+            {connected === "square"
+              ? "Sales will appear as they are rung up. Square cannot backdate, so an account made today starts empty."
+              : "Running on sample sales. Connect Square below whenever you are ready and it will use your real figures instead."}
+          </p>
+
+          {connected === "square" && (
+            <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3">
+              <span className="text-sm text-dim">
+                {agoText(lastSyncedAt)
+                  ? `Last updated ${agoText(lastSyncedAt)}`
+                  : "Not read yet"}
+                {" · checks itself every 30 minutes"}
+              </span>
+              <button
+                onClick={refresh}
+                disabled={refreshing}
+                className="btn btn-quiet btn-sm"
+              >
+                {refreshing ? "Refreshing…" : "Refresh now"}
+              </button>
+            </div>
+          )}
+
+          {refreshed && <p className="mt-2 text-sm text-go">{refreshed}</p>}
+        </div>
+      )}
+
+      {/* ⚠️ ONCE YOU ARE CONNECTED THESE GO AWAY.
+          They used to sit open underneath the green "Connected" banner, so a
+          finished step still showed two forms asking to be filled in and a
+          second option asking to be chosen. Folded up, they are one click from
+          anyone who genuinely wants to switch — which is rare — and invisible
+          to everyone else, which is the common case. */}
+      {connected && !result ? (
+        <details className="group">
+          <summary className="a-quiet cursor-pointer list-none text-sm">
+            <span className="inline-block transition-transform group-open:rotate-90">
+              ▸
+            </span>{" "}
+            Change how sales come in
+          </summary>
+          <div className="mt-3 space-y-5">{ways}</div>
+        </details>
+      ) : (
+        !result && <div className="space-y-5">{ways}</div>
+      )}
 
       {error && <p className="note note-bad">{error}</p>}
     </div>

@@ -119,3 +119,36 @@ async def stream_name(redis) -> AsyncIterator[str]:
         yield name
     finally:
         await redis.delete(name)
+
+
+@pytest.fixture(autouse=True)
+def _never_text_a_real_phone(monkeypatch):
+    """⚠️ THE TEST SUITE MUST NOT BE ABLE TO SEND A REAL MESSAGE.
+
+    It could, and it did. `notify.build_client()` returns the REAL Linq client
+    whenever `LINQ_API_KEY` is set — and a developer's `.env` has it set. The
+    test database is the development database (same Postgres, same port), and
+    that database has a real owner's phone linked to a real kitchen. So every
+    `pytest` run that touched a notifying code path texted an actual human.
+
+    On 2 Aug that was dozens of messages to one phone, arriving in a burst
+    every time the suite ran, which read like a runaway loop in the product.
+    The product was fine. The suite was calling out.
+
+    Nothing here stops a test from asserting on messaging: pass an explicit
+    client, or monkeypatch `build_client` yourself, and that wins. This only
+    removes the accident.
+    """
+    import app.notify.service as notify_service
+    from app.clients.linq.fake import FakeLinqClient
+
+    monkeypatch.setattr(notify_service, "build_client", lambda: FakeLinqClient())
+
+
+@pytest.fixture(autouse=True)
+def _no_real_linq_key_in_tests(monkeypatch):
+    """Belt and braces: blank the key, so anything that builds its own client
+    from settings gets the fake too rather than reaching the network."""
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "linq_api_key", None)

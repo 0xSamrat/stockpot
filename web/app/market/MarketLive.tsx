@@ -1,7 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { API_URL, money } from "@/lib/api";
+import { tidyQty } from "@/lib/format";
 
 /*
   The live market, over Server-Sent Events.
@@ -25,14 +27,23 @@ type Event = {
   data: Record<string, unknown>;
 };
 
+/*
+  ⚠️ THESE NAMES MUST MATCH `EventType` IN app/bus/events.py, EXACTLY.
+
+  Three of them did not. The screen listened for "charge.succeeded",
+  "delivery.verified" and "delivery.inspected"; the server has never had any of
+  those. A named SSE listener for a name nobody sends is silent for ever, and
+  silent in the way that looks like nothing is happening rather than like a
+  bug — which is how "₹0.00 settled on screen" survived so long. Anything added
+  here needs its twin in the enum, and a test that walks a real delivery.
+*/
 const LABELS: Record<string, string> = {
   "listing.published": "auction opened",
   "bid.placed": "bid",
   "listing.closed": "auction closed",
   "delivery.enroute": "driver set off",
-  "delivery.verified": "code accepted",
-  "delivery.inspected": "inspected",
-  "charge.succeeded": "card charged",
+  "delivery.confirmed": "delivery checked",
+  "settlement.charged": "card charged",
   "judge.request": "someone asked the market",
 };
 
@@ -40,7 +51,9 @@ const TONE: Record<string, string> = {
   "listing.published": "text-warn",
   "bid.placed": "text-accent",
   "listing.closed": "text-go",
-  "charge.succeeded": "text-go",
+  "delivery.enroute": "text-warn",
+  "delivery.confirmed": "text-accent",
+  "settlement.charged": "text-go",
 };
 
 /**
@@ -57,10 +70,28 @@ export type Neighbourhood = Record<
 
 export default function MarketLive({
   neighbourhood = {},
+  settledMinor = 0,
+  settledCount = 0,
 }: {
   neighbourhood?: Neighbourhood;
+  /** What has actually settled, from the ledger. See market/page.tsx. */
+  settledMinor?: number;
+  settledCount?: number;
 }) {
+  const router = useRouter();
   const [events, setEvents] = useState<Event[]>([]);
+
+  /*
+    The feed is opened ONCE and must stay open. Listing `router` as a
+    dependency of that effect would tear the connection down and rebuild it
+    whenever the router identity changed, which is the one thing a live feed
+    must not do. Same ref dance as HandoverClient: the handler always reaches
+    the latest router without the effect depending on it.
+  */
+  const routerRef = useRef(router);
+  useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
   const [live, setLive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seen = useRef(new Set<string>());
@@ -97,9 +128,8 @@ export default function MarketLive({
       "bid.placed",
       "listing.closed",
       "delivery.enroute",
-      "delivery.verified",
-      "delivery.inspected",
-      "charge.succeeded",
+      "delivery.confirmed",
+      "settlement.charged",
       "judge.request",
     ];
 
@@ -126,6 +156,10 @@ export default function MarketLive({
             ...prev,
           ].slice(0, 60),
         );
+
+        // Money moved. Ask the server for the new total rather than trying to
+        // add it up here — see the note above `charged`.
+        if (type === "settlement.charged") routerRef.current.refresh();
       } catch {
         /* a malformed frame must not kill the stream */
       }
@@ -147,9 +181,21 @@ export default function MarketLive({
     };
   }, []);
 
-  const charged = events
-    .filter((e) => e.type === "charge.succeeded")
-    .reduce((sum, e) => sum + (Number(e.data.amount_minor) || 0), 0);
+  /*
+    ⚠️ THE LEDGER IS THE TOTAL. THIS SCREEN DOES NOT DO THE ARITHMETIC.
+
+    It used to add up the charge events it happened to see, which is ₹0.00 for
+    anyone who opened the page after the fact — and that is everyone, because
+    the replay window fills with auction churn within minutes.
+
+    Summing the server figure AND the live events would double-count anything
+    already inside the replay, and telling them apart by timestamp means
+    reading a clock during render, which React rightly forbids. So the server
+    keeps the count, and a charge landing simply asks it again — see the
+    router.refresh() in the feed handler below.
+    */
+  const charged = settledMinor;
+  const chargeCount = settledCount;
 
   return (
     <div className="mt-6">
@@ -167,7 +213,9 @@ export default function MarketLive({
           <div className="tabular text-3xl font-bold tracking-tight text-go">
             {money(charged)}
           </div>
-          <div className="eyebrow mt-0.5">settled on screen</div>
+          <div className="eyebrow mt-0.5">
+            settled · {chargeCount} deliver{chargeCount === 1 ? "y" : "ies"} paid
+          </div>
         </div>
       </div>
 
@@ -233,10 +281,11 @@ function Detail({
         <span className="tabular font-semibold text-ink">
           {money(Number(data.price_minor) || 0, s("currency") ?? "INR")}
         </span>
-        <span>
-          for {s("qty")}
-          {s("unit") ?? ""}
-        </span>
+        {/* ⚠️ "for 10.000" was what this said. The bid event carries no unit
+            (see BidPlaced in app/bus/events.py) and Decimal serialises with
+            its full scale, so a tidy 10kg arrived looking like a machine
+            reading. Trim the zeros and fall back gracefully. */}
+        <span>for {tidyQty(s("qty"))}{s("unit") ?? ""}</span>
         <span className="text-ink">{who?.name ?? "a kitchen"}</span>
         {km && (
           <span className="tabular text-xs text-faint" title="how far the food would travel">
@@ -263,6 +312,20 @@ function Detail({
     );
   }
   if (type === "listing.closed") {
+    const winner = neighbourhood[s("winner_restaurant_id") ?? ""];
+    if (data.winner_bid_id) {
+      return (
+        <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-dim">
+          <span>won at</span>
+          <span className="tabular font-semibold text-go">
+            {money(Number(data.winning_price_minor) || 0, s("currency") ?? "INR")}
+          </span>
+          {winner && <span className="text-ink">{winner.name}</span>}
+        </p>
+      );
+    }
+  }
+  if (type === "listing.closed") {
     return (
       <p className="mt-1 text-sm text-dim">
         {data.winner_bid_id
@@ -271,7 +334,24 @@ function Detail({
       </p>
     );
   }
-  if (type === "charge.succeeded") {
+  if (type === "delivery.enroute") {
+    return (
+      <p className="mt-1 text-sm text-dim">
+        on the way — the buyer&apos;s code works for the next two hours
+      </p>
+    );
+  }
+  if (type === "delivery.confirmed") {
+    const outcome = s("outcome");
+    return (
+      <p className="mt-1 text-sm text-dim">
+        {outcome === "rejected"
+          ? "nothing usable turned up — nothing to pay"
+          : `${s("accepted_qty") ?? ""} accepted${outcome === "partial" ? " (short)" : ""}`}
+      </p>
+    );
+  }
+  if (type === "settlement.charged") {
     return (
       <p className="mt-1 text-sm text-go">
         {money(Number(data.amount_minor) || 0, s("currency") ?? "INR")} — paid

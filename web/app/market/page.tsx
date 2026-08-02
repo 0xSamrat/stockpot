@@ -1,4 +1,4 @@
-import { api, type Neighbours } from "@/lib/api";
+import { api, type Neighbours, type Settled } from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
 import MarketLive from "./MarketLive";
 
@@ -26,6 +26,12 @@ export default async function MarketPage() {
     headers: serviceHeaders(user.id),
   }).catch(() => null);
 
+  // ⚠️ THE TOTAL COMES FROM THE LEDGER, NOT FROM WATCHING.
+  // The screen used to add up the charge events it happened to see, and the
+  // replay window is all auction churn within minutes — so it said ₹0.00 while
+  // money was moving. This is what actually settled; the live feed adds to it.
+  const settled = await api<Settled>("/exchange/settled").catch(() => null);
+
   const neighbourhood = Object.fromEntries(
     (nearby?.neighbours ?? []).map((n) => [
       n.restaurant_id,
@@ -41,7 +47,11 @@ export default async function MarketPage() {
         <p className="mt-2 text-dim">
           Six kitchens, trading with each other. Nobody is touching this.
         </p>
-        <MarketLive neighbourhood={neighbourhood} />
+        <MarketLive
+          neighbourhood={neighbourhood}
+          settledMinor={settled?.total_minor ?? 0}
+          settledCount={settled?.charges ?? 0}
+        />
       </div>
     </div>
   );

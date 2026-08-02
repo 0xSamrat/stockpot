@@ -300,9 +300,18 @@ body::before {
       border-color 0.16s ease,
       opacity 0.16s ease;
   }
+  /* ⚠️ A DISABLED BUTTON MUST NOT LOOK PRESSABLE. Fading the fill is not
+     enough — a green "Charge the card" at 42% opacity still reads as go, and
+     on the deliveries screen that is five false invitations at once. Strip the
+     colour off entirely, so the only tinted buttons on any screen are the ones
+     that will actually do something. */
   .btn:disabled,
   .btn[aria-disabled="true"] {
-    opacity: 0.42;
+    background: var(--c-surface-sunk);
+    color: var(--c-faint);
+    border-color: var(--c-line);
+    box-shadow: none;
+    opacity: 0.75;
     cursor: not-allowed;
   }
   .btn:not(:disabled):active {

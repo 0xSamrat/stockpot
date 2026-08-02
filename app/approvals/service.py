@@ -122,7 +122,25 @@ async def ask(
         log.info("approval.already_asked", approval_id=str(existing.id))
         return existing
 
-    await session.flush()
+    # ⚠️ COMMIT THE ASK BEFORE MAKING IT. A text message cannot be un-sent.
+    #
+    # This used to flush and leave the row inside the caller's transaction, so
+    # the order was: write the row, send the text, commit much later. Any
+    # failure anywhere else in that transaction rolled the row back while the
+    # message was already on somebody's phone — and because the row was gone,
+    # the very next tick saw an unasked listing and texted again. Every 35
+    # seconds, forever.
+    #
+    # It is not theoretical: 44 identical "buy 5kg of Paneer?" messages went to
+    # a real phone on 2 Aug against an `approvals` table with zero rows in it.
+    # Zero rows and 44 sends is the whole bug in one line.
+    #
+    # So the row is committed first. If the send then fails we have a row that
+    # claims an ask that never happened, which costs one missed trade — against
+    # a loop that costs somebody their evening. The unique index on
+    # (listing_id, restaurant_id) is what makes the committed row a permanent
+    # "already asked", and it only means that once it is durable.
+    await session.commit()
 
     result = await notify(
         session,
@@ -217,6 +235,28 @@ async def newest_pending_for_handle(
 
     The newest open question is the one a bare "yes" means — the same thing it
     means in any human conversation.
+    """
+    return (
+        await session.execute(
+            select(Approval)
+            .where(
+                Approval.restaurant_id == restaurant_id,
+                Approval.status == PENDING,
+            )
+            .order_by(Approval.asked_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+async def pending_for(
+    session: AsyncSession, *, restaurant_id: uuid.UUID
+) -> Approval | None:
+    """Any question this kitchen's owner has not answered yet.
+
+    Used to keep the agent to one question at a time. A plain "YES" answers
+    the newest open question and nothing else, so having two of them out at
+    once means the owner cannot say which they are agreeing to.
     """
     return (
         await session.execute(

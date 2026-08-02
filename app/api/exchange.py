@@ -12,7 +12,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import current_restaurant, forbid_impersonation
@@ -28,7 +28,7 @@ from app.config import get_settings
 from app.db import get_session
 from app.exchange import service
 from app.exchange.bidding import ListingKind
-from app.models import Bid, Listing, Restaurant
+from app.models import Bid, Charge, Listing, Restaurant
 
 router = APIRouter(prefix="/exchange", tags=["exchange"])
 
@@ -205,3 +205,38 @@ async def close_listing(
         winning_price_minor=winning_price,
         reason="cleared" if listing.winner_bid_id else "no_winner",
     )
+
+
+@router.get("/settled")
+async def settled(session: AsyncSession = Depends(get_session)) -> dict:
+    """How much money this market has actually moved, all time.
+
+    ⚠️ THE MARKET SCREEN USED TO COUNT THIS ITSELF, AND GOT IT WRONG.
+
+    It summed the charge events that happened to arrive while that browser tab
+    was open. The feed replays a fixed window of recent history, and the brain
+    opens auctions every thirty seconds — so within minutes the window is all
+    auction churn and every delivery has scrolled out of it. Money had moved,
+    the ledger said so, and the screen said ₹0.00. A figure that is only true
+    if you were watching at the right moment is worse than no figure.
+
+    Counts SUCCEEDED charges only. A charge row is not a payment — that is the
+    entire reason `status` exists on that table.
+
+    Deliberately open: it is one aggregate number about a market whose whole
+    point is being watched, and it names no kitchen and no trade.
+    """
+    row = (
+        await session.execute(
+            select(
+                func.coalesce(func.sum(Charge.amount_minor), 0),
+                func.count(Charge.id),
+                func.min(Charge.currency),
+            ).where(Charge.status == "succeeded")
+        )
+    ).one()
+    return {
+        "total_minor": int(row[0]),
+        "charges": int(row[1]),
+        "currency": row[2] or "INR",
+    }

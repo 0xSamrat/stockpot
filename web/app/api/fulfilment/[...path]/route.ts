@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { api, ApiError } from "@/lib/api";
+import { serviceHeaders } from "@/lib/session";
+import { currentUser } from "@/lib/supabase/server";
 
 /**
  * Proxy for the fulfilment endpoints.
@@ -17,14 +19,32 @@ import { api, ApiError } from "@/lib/api";
 
 type DemoKeys = { keys: Record<string, string> };
 
-async function keyFor(party: string | null): Promise<string | undefined> {
-  if (!party) return process.env.STOCKPOT_API_KEY;
-  try {
-    const { keys } = await api<DemoKeys>("/demo/keys");
-    return keys[party] ?? process.env.STOCKPOT_API_KEY;
-  } catch {
-    return process.env.STOCKPOT_API_KEY;
+/**
+ * Who this request acts as.
+ *
+ * ⚠️ FALLING BACK TO THE DEMO KEY ACTS AS THE WRONG KITCHEN.
+ *
+ * The old fallback was `STOCKPOT_API_KEY` for any party it did not recognise,
+ * which is fine while every trade on the screen belongs to the sample cafés
+ * and useless the moment one is yours: your own kitchen is not in /demo/keys,
+ * so every button would have acted as the demo kitchen and come back 403 "you
+ * are not part of this trade". Anything not a known demo café is now assumed
+ * to be the signed-in account, and proved as that account.
+ */
+async function actAs(
+  party: string | null,
+): Promise<{ apiKey?: string; headers?: Record<string, string> }> {
+  if (party) {
+    try {
+      const { keys } = await api<DemoKeys>("/demo/keys");
+      if (keys[party]) return { apiKey: keys[party] };
+    } catch {
+      // /demo/keys is off outside a demo. Fall through to the real account.
+    }
   }
+  const user = await currentUser();
+  if (user) return { headers: serviceHeaders(user.id) };
+  return { apiKey: process.env.STOCKPOT_API_KEY };
 }
 
 async function forward(
@@ -33,7 +53,7 @@ async function forward(
   method: "GET" | "POST",
 ) {
   const url = new URL(request.url);
-  const apiKey = await keyFor(url.searchParams.get("as"));
+  const who = await actAs(url.searchParams.get("as"));
   let body: unknown;
   if (method === "POST") {
     const text = await request.text();
@@ -43,7 +63,7 @@ async function forward(
     const data = await api(`/fulfilment/${path.join("/")}`, {
       method,
       body,
-      apiKey,
+      ...who,
     });
     return NextResponse.json(data);
   } catch (err) {

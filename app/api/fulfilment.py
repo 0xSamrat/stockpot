@@ -33,6 +33,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import current_restaurant
+from app.bus import (
+    DeliveryConfirmed,
+    DeliveryEnroute,
+    Event,
+    EventType,
+    SettlementCharged,
+    make_redis,
+    publish,
+)
 from app.clients.prava import HttpPravaClient, PravaError
 from app.config import get_settings
 from app.db import get_session
@@ -49,6 +58,7 @@ from app.models import (
     Charge,
     Delivery,
     DeliveryCode,
+    Item,
     Listing,
     Mandate,
     Restaurant,
@@ -134,10 +144,13 @@ async def state(
         await session.execute(select(Charge).where(Charge.listing_id == listing_id))
     ).scalar_one_or_none()
 
+    item = await session.get(Item, listing.item_id)
+
     return {
         "listing_id": str(listing.id),
         "status": listing.status,
         "kind": listing.kind,
+        "item": item.name if item else None,
         "qty": str(listing.qty),
         "unit": listing.unit,
         "currency": listing.currency,
@@ -196,6 +209,30 @@ async def my_code(
     return {"code": code, "tell_this_to_the_seller_in_person": True}
 
 
+async def _announce(event_type: EventType, event: Event) -> None:
+    """Put a delivery event on the market feed.
+
+    ⚠️ IT MAY NEVER RAISE INTO A DELIVERY. Same rule as the text messages: a
+    feed is a nicety layered on a market that must run without it. If Redis is
+    down the food still changes hands and the card is still charged; the screen
+    just misses a line.
+
+    ⚠️ THESE EVENTS EXISTED AND WERE NEVER SENT. `DeliveryEnroute`,
+    `DeliveryConfirmed` and `SettlementCharged` were defined in app/bus/events.py
+    and published by nothing, so the live market screen went silent at exactly
+    the moment the product does the thing it exists to do. The visible symptom
+    was a permanent "₹0.00 settled on screen" — the screen adds up charge
+    events, and no charge event had ever been sent.
+    """
+    redis = make_redis()
+    try:
+        await publish(redis, event_type, event)
+    except Exception:  # noqa: BLE001 - a feed must not break a trade
+        log.warning("fulfilment.announce_failed", event_type=str(event_type))
+    finally:
+        await redis.aclose()
+
+
 @router.post("/{listing_id}/enroute")
 async def enroute(
     listing_id: uuid.UUID,
@@ -222,6 +259,15 @@ async def enroute(
     await session.commit()
 
     code_row = await session.get(DeliveryCode, listing_id)
+    if code_row and code_row.window_closes_at:
+        await _announce(
+            EventType.DELIVERY_ENROUTE,
+            DeliveryEnroute(
+                listing_id=str(listing_id),
+                delivery_id=str(delivery.id),
+                window_closes_at=code_row.window_closes_at,
+            ),
+        )
     return {
         "enroute_at": delivery.enroute_at.isoformat() if delivery.enroute_at else None,
         "window_closes_at": (
@@ -283,6 +329,16 @@ async def inspect(
     except DeliveryError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     await session.commit()
+
+    await _announce(
+        EventType.DELIVERY_CONFIRMED,
+        DeliveryConfirmed(
+            listing_id=str(listing_id),
+            delivery_id=str(delivery.id),
+            accepted_qty=delivery.accepted_qty,
+            outcome=str(delivery.outcome),
+        ),
+    )
 
     return {
         "outcome": delivery.outcome,
@@ -384,6 +440,19 @@ async def charge(
         await client.aclose()
     await session.commit()
 
+    # ⚠️ THE ONE THE MARKET SCREEN COUNTS. Its "settled on screen" total is a
+    # sum of these, so with nothing published it read ₹0.00 for ever — money
+    # moving in the ledger and the demo showing none of it.
+    await _announce(
+        EventType.SETTLEMENT_CHARGED,
+        SettlementCharged(
+            listing_id=str(listing_id),
+            charge_id=str(outcome.charge.id),
+            amount_minor=outcome.charge.amount_minor,
+            currency=outcome.charge.currency,
+        ),
+    )
+
     delivery = (
         await session.execute(select(Delivery).where(Delivery.listing_id == listing_id))
     ).scalar_one_or_none()
@@ -453,6 +522,15 @@ async def my_trades(
         )
         if me.id not in (seller_id, buyer_id):
             continue
+        # ⚠️ A TRADE HAS TO BE NAMEABLE. The picker on the deliveries screen
+        # read "9.800kg · ₹2,673.44 · SHORTAGE", which describes a shape, not a
+        # delivery. Run two trades of similar size and nothing on that line
+        # tells them apart. What the food IS, and who it is WITH, are the two
+        # things a person actually uses to recognise their own trade.
+        item = await session.get(Item, listing.item_id)
+        mine_is_seller = me.id == seller_id
+        other_id = buyer_id if mine_is_seller else seller_id
+        other = await session.get(Restaurant, other_id)
         out.append(
             {
                 "listing_id": str(listing.id),
@@ -460,7 +538,18 @@ async def my_trades(
                 "qty": str(listing.qty),
                 "unit": listing.unit,
                 "price_minor": winner.price_minor,
-                "your_role": "seller" if me.id == seller_id else "buyer",
+                "your_role": "seller" if mine_is_seller else "buyer",
+                "item": item.name if item else None,
+                # The one you are NOT. Deliberately computed from the role
+                # rather than picked out of a pair — writing it backwards once
+                # would label every trade with your own name and look fine.
+                "other_party": other.name if other else None,
+                "settled": listing.status == ListingStatus.SETTLED,
+                # Two trades of the same food, size and partner are genuinely
+                # possible — the demo makes them all day. When everything else
+                # matches, when it happened is the only thing left to tell them
+                # apart.
+                "at": listing.created_at.isoformat() if listing.created_at else None,
             }
         )
     return out

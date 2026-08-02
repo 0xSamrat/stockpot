@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents import build_deliberator
 from app.agents.runner import run_market_round
+from app.api.auth import optional_restaurant
 from app.api.events import broadcaster
 from app.brain import store as brain_store
 from app.brain.pricing import default_reference_prices, shortage_walkaway_minor
@@ -85,16 +86,25 @@ def _match_qty(text: str) -> str | None:
 
 
 @router.get("/items")
-async def available_items(session: AsyncSession = Depends(get_session)) -> dict:
-    """What the judge can ask for. Shown as chips so nobody has to guess."""
-    judge = await _judge_restaurant(session)
+async def available_items(
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant | None = Depends(optional_restaurant),
+) -> dict:
+    """What you can ask for. Shown as chips so nobody has to guess.
+
+    ⚠️ THE SAME KITCHEN THAT WILL POST IT. These chips used to list Judge's
+    Café's ingredients whoever was looking, so a signed-in owner could tap one
+    their own kitchen has never stocked and get a 422 back from an endpoint
+    that had just offered it to them.
+    """
+    asker = me or await _judge_restaurant(session)
     items = (
-        (await session.execute(select(Item).where(Item.restaurant_id == judge.id)))
+        (await session.execute(select(Item).where(Item.restaurant_id == asker.id)))
         .scalars()
         .all()
     )
     return {
-        "restaurant": judge.name,
+        "restaurant": asker.name,
         "items": sorted({i.name for i in items}),
     }
 
@@ -103,25 +113,49 @@ async def available_items(session: AsyncSession = Depends(get_session)) -> dict:
 async def declare_shortage(
     body: ShortageRequest,
     session: AsyncSession = Depends(get_session),
+    me: Restaurant | None = Depends(optional_restaurant),
 ) -> dict:
     """The whole demo in one call: understand it, post it, let agents bid.
 
     Returns as soon as the auction is open and the agents have decided, so the
     browser can show the bids landing. The auction is then closed by the
     scheduler on its timer, exactly as a real one would be.
+
+    ⚠️ THE AUCTION BELONGS TO WHOEVER ASKED FOR IT.
+
+    The restaurant was hard-coded to Judge's Café, which is right for the
+    stranger this screen was built for and wrong for everybody else. A
+    signed-in owner typing "I need 10 kg of tomato" got a real auction that a
+    real seller won — and then could not find it on their deliveries page,
+    because they were not party to their own trade. From the outside that
+    reads as "my bid vanished".
+
+    So the caller posts it when we know who they are. Judge's Café is the
+    fallback for a genuine stranger, and that path is on the never-cut list in
+    docs/03-PLAN.md — there is a test that runs it with no headers at all.
     """
-    judge = await _judge_restaurant(session)
+    asker = me or await _judge_restaurant(session)
     items = (
-        (await session.execute(select(Item).where(Item.restaurant_id == judge.id)))
+        (await session.execute(select(Item).where(Item.restaurant_id == asker.id)))
         .scalars()
         .all()
     )
     if not items:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
-            "the demo market has not been seeded — run `make seed`",
+            (
+                "the demo market has not been seeded — run `make seed`"
+                if me is None
+                else (
+                    "Your kitchen has no ingredients yet, so there is nothing "
+                    "to ask for. Connect your sales first."
+                )
+            ),
         )
 
+    # ⚠️ ITEMS BELONG TO A KITCHEN, so this matches against the ASKER's own
+    # catalogue. Quietly falling back to Judge's Café's list would post the
+    # trade somewhere they cannot reach — which is the whole bug.
     item = _match_item(body.text, items)
     if item is None:
         raise HTTPException(
@@ -141,7 +175,7 @@ async def declare_shortage(
         qty_dec = Decimal(typed)
     else:
         rates = await brain_store.usage_rates(
-            session, judge.id, today=datetime.now(UTC).date()
+            session, asker.id, today=datetime.now(UTC).date()
         )
         daily = rates.get(item.id, Decimal(0))
         qty_dec = (
@@ -175,7 +209,7 @@ async def declare_shortage(
         listing = await exchange_service.create_listing(
             session,
             redis,
-            restaurant_id=judge.id,
+            restaurant_id=asker.id,
             kind=ListingKind.SHORTAGE,
             item_id=item.id,
             qty=qty_dec,

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { money, type Fulfilment, type Trade } from "@/lib/api";
+import { tidyQty } from "@/lib/format";
 
 /*
   Beat 4 — the handover, where money moves.
@@ -35,6 +36,25 @@ async function call(
   return { ok: res.ok, status: res.status, body: await res.json() };
 }
 
+/**
+ * Server error -> something a cook can act on.
+ *
+ * ⚠️ THE SCREEN USED TO PRINT "a valid X-API-Key header is required" IN RED.
+ * That is the plumbing talking. It is true, it is useless, and it looks like
+ * the product is broken rather than the demo fixture being stale. Anything
+ * that is really about wiring gets said as wiring, with the fix attached.
+ */
+function plain(detail: unknown): string {
+  const raw = typeof detail === "string" ? detail : JSON.stringify(detail);
+  if (/X-API-Key|api key/i.test(raw))
+    return "This demo's keys have gone stale, so the app could not prove who is asking. Run `make seed` to reissue them.";
+  if (/^only the (buyer|seller) can do this$/i.test(raw))
+    return `${raw.replace(/^only/, "Only")} — that is the point of the two panels, not a fault.`;
+  if (/not part of this trade/i.test(raw))
+    return "That kitchen is not in this trade, so it cannot touch it.";
+  return raw;
+}
+
 export default function HandoverClient({ trades }: { trades: Trade[] }) {
   const [listingId, setListingId] = useState(trades[0]?.listing_id ?? "");
   const [state, setState] = useState<Fulfilment | null>(null);
@@ -54,18 +74,28 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
   const [proofBuyer, setProofBuyer] = useState<Out>(null);
   const [proofSeller, setProofSeller] = useState<Out>(null);
 
-  const refresh = useCallback(async () => {
-    if (!listingId) return;
-    // Either party can read the state, so ask as whichever we know.
-    const who = seller || buyer || "";
-    const { ok, body } = await call(listingId, who);
-    if (ok) {
-      setState(body);
-      setSeller(body.seller.name);
-      setBuyer(body.buyer.name);
-      if (!qty) setQty(body.qty);
-    }
-  }, [listingId, seller, buyer, qty]);
+  const refresh = useCallback(
+    async (fresh = false) => {
+      if (!listingId) return;
+      // Either party can read the state, so ask as whichever we know.
+      // On a NEW listing there is nobody known yet, and asking as the previous
+      // trade's kitchen would be asking as a stranger.
+      const who = fresh ? "" : seller || buyer || "";
+      const { ok, body } = await call(listingId, who);
+      if (ok) {
+        setState(body);
+        setSeller(body.seller.name);
+        setBuyer(body.buyer.name);
+        // ⚠️ CARRYING THE QUANTITY ACROSS TRADES LETS THE BUYER SIGN FOR THE
+        // WRONG AMOUNT. Switching from a 10kg trade to a 9.8kg one left "10.000"
+        // sitting in the box, one press away from claiming more arrived than
+        // was ever sold. A new listing always starts from its own quantity;
+        // within one listing, whatever they have typed is left alone.
+        if (fresh || !qty) setQty(body.qty);
+      }
+    },
+    [listingId, seller, buyer, qty],
+  );
 
   /*
     Load the selected trade. Deliberately keyed on the LISTING only — refresh
@@ -80,15 +110,67 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
     refreshRef.current = refresh;
   }, [refresh]);
   useEffect(() => {
-    void refreshRef.current();
+    void refreshRef.current(true);
   }, [listingId]);
 
+  /**
+   * A different trade is a different delivery, so nothing carries over: not the
+   * old code, not the old quantity, not the notes saying what happened last
+   * time. Done here rather than in an effect because picking from the dropdown
+   * is the only way the trade ever changes, and React would rather reset on the
+   * event than re-render twice chasing it.
+   */
+  const pickTrade = (id: string) => {
+    setListingId(id);
+    setCode(null);
+    setTyped("");
+    setOutcome("accepted");
+    setQty("");
+    setCodeOut(null);
+    setEnrouteOut(null);
+    setVerifyOut(null);
+    setInspectOut(null);
+    setChargeOut(null);
+    setProofBuyer(null);
+    setProofSeller(null);
+  };
+
+  /* ⚠️ AN HONEST EMPTY STATE, NOT A BORROWED FULL ONE.
+     This screen briefly showed the sample kitchens' deliveries when you had
+     none of your own. It read as yours however it was labelled, and the money
+     went to them. Nothing here belongs to anybody else now — so when there is
+     nothing, it says so, and says how to get one. */
   if (!trades.length) {
     return (
-      <p className="surface mt-6 px-6 py-10 text-center text-dim">
-        No won auctions yet. Leave the market running for a minute — the brain
-        finds something about to spoil, and a winner appears here.
-      </p>
+      <section className="surface mt-6 p-6 sm:p-9">
+        <h2 className="h2">No deliveries yet</h2>
+        <p className="mt-2 max-w-xl leading-relaxed text-dim">
+          A delivery appears here the moment you win an auction — either your
+          agent buying something you are short of, or another kitchen buying
+          what you can spare. Only your own trades are ever shown on this page.
+        </p>
+        <p className="mt-4 text-sm font-semibold">Two ways to get one:</p>
+        <ul className="mt-2 space-y-2 text-sm text-dim">
+          <li>
+            <span className="font-medium text-ink">Ask for something.</span>{" "}
+            Type what you have run out of and the other kitchens bid to supply
+            it. You end up the buyer.
+          </li>
+          <li>
+            <span className="font-medium text-ink">Leave it running.</span> Your
+            agent lists food you will not get through, and somebody buys it. You
+            end up the seller — and that is the one that pays you.
+          </li>
+        </ul>
+        <div className="mt-6 flex flex-wrap items-center gap-4">
+          <a href="/judge" className="btn btn-accent">
+            Ask the market
+          </a>
+          <a href="/market" className="a-quiet text-sm">
+            Watch the market instead
+          </a>
+        </div>
+      </section>
     );
   }
 
@@ -124,6 +206,77 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
   ];
   const nowIdx = flags.indexOf(false);
 
+  /*
+    ⚠️ THE SCREEN USED TO SHOW SIX CONTROLS AND NEVER SAY WHICH ONE WAS YOURS.
+
+    A handover is two people taking turns, and this page drives both from one
+    browser so a demo needs only one screen. That is convenient and completely
+    baffling on arrival: half the buttons are greyed with no reason given, the
+    steps are named in shorthand nobody has been taught, and nothing anywhere
+    says what to do next.
+
+    So one thing is computed here and shown at the top: whose turn it is, what
+    they press, and why. Everything below it is context.
+  */
+  const NEXT: {
+    who: "buyer" | "seller" | null;
+    title: string;
+    detail: string;
+    /** Only where the two-people instruction breaks down for one person. */
+    solo?: string;
+  }[] = [
+    {
+      who: "buyer",
+      title: "Show the delivery code",
+      detail:
+        "You are the buyer. Reveal your six-character code — you will read it aloud to the driver when they arrive. Nobody else can see it.",
+    },
+    {
+      who: "seller",
+      title: "Set off with the food",
+      detail:
+        "You are the seller. Press \u201cOn my way\u201d when you leave. That opens a two-hour window; the code stops working after it.",
+    },
+    {
+      who: "seller",
+      title: "Type the code the buyer reads out",
+      detail:
+        "You have arrived. Ask the buyer for their code and type it in. Saying it out loud in person is what proves the delivery really happened. Three wrong tries and it locks.",
+      // ⚠️ "ASK THE BUYER" IS ADVICE YOU CANNOT TAKE WHEN YOU ARE BOTH.
+      // Driving the demo single-handed, the code is not something you can be
+      // told — it is behind a button on the panel opposite, and nothing said
+      // so. This is the one instruction that has to differ for one person at
+      // one screen, so it is the one that gets a second line.
+      solo: "Doing this on your own? Press \u201cShow it again\u201d on the buyer\u2019s side to read the code, then type it here.",
+    },
+    {
+      who: "buyer",
+      title: "Say what actually turned up",
+      detail:
+        "The food is in front of you. All of it, some of it, or nothing usable — you are only charged for what you accept.",
+    },
+    {
+      who: "seller",
+      title: "Take the payment",
+      detail:
+        "The buyer has accepted. Charge their card for what they actually took. Press it twice if you like — the second press moves no money.",
+    },
+    {
+      who: null,
+      title: "Done — the money has moved",
+      detail:
+        "Food changed hands and the card was charged for exactly what arrived. Nothing further to do.",
+    },
+  ];
+  const next = NEXT[nowIdx === -1 ? 5 : Math.max(0, nowIdx - 1)];
+  const turn = next.who;
+
+  /** Why a button is greyed out, in words rather than silence. */
+  const blocked = (ready: boolean, reason: string) =>
+    ready ? null : (
+      <p className="mt-2 text-xs text-faint">{reason}</p>
+    );
+
   return (
     <div className="mt-6">
       <div className="surface p-4 sm:p-5">
@@ -134,13 +287,35 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
           <select
             id="trade"
             value={listingId}
-            onChange={(e) => setListingId(e.target.value)}
+            onChange={(e) => pickTrade(e.target.value)}
             className="field field-sm w-full min-w-0 sm:w-auto sm:min-w-72 sm:flex-none"
           >
+            {/* ⚠️ "9.800kg · ₹2,673.44 · SHORTAGE" DESCRIBES A SHAPE, NOT A
+                DELIVERY. Two trades of similar size were indistinguishable, and
+                the one word anybody recognises their own trade by — what the
+                food is — was not on the line at all. Food first, then who it is
+                with, then the money. */}
             {trades.map((t) => (
               <option key={t.listing_id} value={t.listing_id}>
-                {t.qty}
-                {t.unit} · {money(t.price_minor)} · {t.kind}
+                {[
+                  t.item ?? "Ingredient",
+                  `${tidyQty(t.qty)}${t.unit}`,
+                  t.other_party
+                    ? `${t.your_role === "buyer" ? "from" : "to"} ${t.other_party}`
+                    : null,
+                  money(t.price_minor),
+                  t.at
+                    ? new Date(t.at).toLocaleString(undefined, {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : null,
+                  t.settled ? "paid" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </option>
             ))}
           </select>
@@ -149,6 +324,21 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
           </button>
         </div>
 
+        {/* The picked option is only readable while the dropdown is open, so
+            the trade names itself here too: what, with whom, which way round. */}
+        {state && (
+          <p className="mt-3 text-sm text-dim">
+            <span className="font-semibold text-ink">
+              {tidyQty(state.qty)}
+              {state.unit} of {state.item ?? "an ingredient"}
+            </span>{" "}
+            — {state.seller.name} delivering to {state.buyer.name}
+            {state.winning_price_minor !== null &&
+              `, for ${money(state.winning_price_minor)}`}
+            .
+          </p>
+        )}
+
         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-4">
           {["won", "code issued", "en route", "code checked", "inspected", "paid"].map(
             (label, i) => step(flags[i], i === nowIdx, i + 1, label),
@@ -156,11 +346,44 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
         </div>
       </div>
 
+      {/* ⚠️ THE ONE THING A NEWCOMER NEEDS. Which of the six controls is
+          theirs, and why. Without it this screen is a wall of half-disabled
+          buttons in vocabulary nobody has been taught. */}
+      <section
+        className={`mt-5 rounded-3xl p-5 sm:p-6 ${
+          turn ? "surface border-accent/40 shadow-lg" : "note note-ok"
+        }`}
+      >
+        <p className="eyebrow">
+          {turn ? `Now — over to the ${turn}` : "Finished"}
+        </p>
+        <h2 className="h2 mt-1.5">{next.title}</h2>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-dim">
+          {next.detail}
+        </p>
+        {next.solo && (
+          <p className="note note-warn mt-3 max-w-2xl text-sm">{next.solo}</p>
+        )}
+        {turn && (
+          <p className="mt-3 text-xs text-faint">
+            In real life these are two different people in two different
+            kitchens. Both are on this screen so you can drive the whole thing
+            yourself — every request still proves who is asking.
+          </p>
+        )}
+      </section>
+
       <div className="mt-5 grid gap-5 md:grid-cols-2">
         {/* ---------------- BUYER ---------------- */}
-        <section className="surface overflow-hidden">
+        <section
+          className={`surface overflow-hidden transition-opacity md:order-none ${
+            turn === "seller" ? "order-2 opacity-60" : "order-1"
+          }`}
+        >
           <h2 className="flex items-center justify-between border-b border-line px-5 py-3.5">
-            <span className="eyebrow">Buyer</span>
+            <span className="eyebrow">
+              Buyer{turn === "buyer" && " · your turn"}
+            </span>
             <span className="font-semibold">{buyer || "—"}</span>
           </h2>
           <div className="space-y-6 p-5">
@@ -169,7 +392,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                 onClick={async () => {
                   const { ok, body } = await call(`${listingId}/code`, buyer);
                   if (!ok)
-                    return setCodeOut({ tone: "bad", text: body.detail });
+                    return setCodeOut({ tone: "bad", text: plain(body.detail) });
                   setCode(body.code);
                   setCodeOut({
                     tone: "ok",
@@ -177,9 +400,11 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                   });
                   void refresh();
                 }}
-                className="btn btn-accent"
+                className={`btn ${
+                  state?.code_issued ? "btn-quiet" : "btn-accent"
+                }`}
               >
-                Show my delivery code
+                {state?.code_issued ? "Show it again" : "Show my delivery code"}
               </button>
               <p className="mt-2 text-sm text-dim">
                 Only the buyer can ever see this. Saying it out loud is what
@@ -232,7 +457,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                               body.outcome === "rejected" ? "warn" : "ok",
                             text: `Recorded: ${body.outcome}, ${body.accepted_qty} accepted.`,
                           }
-                        : { tone: "bad", text: String(body.detail) },
+                        : { tone: "bad", text: plain(body.detail) },
                     );
                     void refresh();
                   }}
@@ -241,6 +466,12 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                   Confirm
                 </button>
               </div>
+              {blocked(
+                !!state?.code_accepted && !state?.outcome,
+                !state?.code_accepted
+                  ? "Waiting — the driver has to type your code in first. That is what proves the food actually arrived."
+                  : "Already recorded. You cannot inspect the same delivery twice.",
+              )}
               <Note out={inspectOut} />
             </div>
 
@@ -256,17 +487,17 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                     status === 403
                       ? {
                           tone: "ok",
-                          text: `HTTP 403 — "${body.detail}". The buyer already knows the code, so letting them enter it would prove nothing.`,
+                          text: `Refused. The buyer already knows their own code, so letting them type it in would prove nothing — only the seller, standing there, can. The server said "${body.detail}" and sent back a 403.`,
                         }
                       : {
                           tone: "bad",
-                          text: `Expected 403, got ${status}. THAT IS A BUG.`,
+                          text: `That should have been refused and was not — it came back ${status}. THAT IS A BUG.`,
                         },
                   );
                 }}
                 className="a-quiet text-xs"
               >
-                prove it: try to verify the code as the buyer
+                Prove it → try to check the code as the buyer
               </button>
               <Note out={proofBuyer} />
             </div>
@@ -274,9 +505,15 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
         </section>
 
         {/* ---------------- SELLER ---------------- */}
-        <section className="surface overflow-hidden">
+        <section
+          className={`surface overflow-hidden transition-opacity md:order-none ${
+            turn === "buyer" ? "order-2 opacity-60" : "order-1"
+          }`}
+        >
           <h2 className="flex items-center justify-between border-b border-line px-5 py-3.5">
-            <span className="eyebrow">Seller</span>
+            <span className="eyebrow">
+              Seller{turn === "seller" && " · your turn"}
+            </span>
             <span className="font-semibold">{seller || "—"}</span>
           </h2>
           <div className="space-y-6 p-5">
@@ -295,7 +532,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                           tone: "ok",
                           text: `Window open until ${new Date(body.window_closes_at).toLocaleTimeString()}`,
                         }
-                      : { tone: "bad", text: String(body.detail) },
+                      : { tone: "bad", text: plain(body.detail) },
                   );
                   void refresh();
                 }}
@@ -306,6 +543,10 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
               <p className="mt-2 text-sm text-dim">
                 Opens a two-hour window. Miss it and the code is dead.
               </p>
+              {blocked(
+                !state?.enroute,
+                "Already on the way — the window is open.",
+              )}
               <Note out={enrouteOut} />
             </div>
 
@@ -332,7 +573,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                     if (!ok)
                       return setVerifyOut({
                         tone: "bad",
-                        text: String(body.detail),
+                        text: plain(body.detail),
                       });
                     setVerifyOut({
                       tone: body.ok ? "ok" : "bad",
@@ -347,6 +588,12 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                   Check
                 </button>
               </div>
+              {blocked(
+                !!state?.enroute && !state?.code_accepted,
+                !state?.enroute
+                  ? "Waiting — press \u201cOn my way\u201d first. The code only works once you have set off."
+                  : "Already checked. The code is single use.",
+              )}
               <Note out={verifyOut} />
             </div>
 
@@ -363,9 +610,7 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                     return setChargeOut({
                       tone: "bad",
                       text:
-                        typeof body.detail === "string"
-                          ? body.detail
-                          : JSON.stringify(body.detail),
+                        plain(body.detail),
                     });
                   const via =
                     body.payment_client === "prava-live"
@@ -386,9 +631,14 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                 Charge the card
               </button>
               <p className="mt-2 text-sm text-dim">
-                Idempotent. Press it twice — the second press charges nothing
-                and says so.
+                Press it twice — the second press charges nothing and says so.
               </p>
+              {blocked(
+                !!state?.outcome && state?.outcome !== "rejected",
+                state?.outcome === "rejected"
+                  ? "Nothing to charge. The buyer rejected the delivery, so no money moves at all."
+                  : "Waiting — the buyer has to say what turned up first. You are only paid for what they accept.",
+              )}
               <Note out={chargeOut} />
 
               {/* ⚠️ THE TRADE IS NOT OVER WHEN THE CARD IS CHARGED. The money
@@ -419,17 +669,17 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                     status === 403
                       ? {
                           tone: "ok",
-                          text: `HTTP 403 — "${body.detail}". No endpoint gives the seller the code; they have to be told it in person.`,
+                          text: `Refused. There is no way for the seller to look the code up — they have to be told it out loud, in person. The server said "${body.detail}" and sent back a 403.`,
                         }
                       : {
                           tone: "bad",
-                          text: `Expected 403, got ${status}. THAT IS A BUG.`,
+                          text: `That should have been refused and was not — it came back ${status}. THAT IS A BUG.`,
                         },
                   );
                 }}
                 className="a-quiet text-xs"
               >
-                prove it: try to read the buyer&apos;s code as the seller
+                Prove it → try to read the buyer&apos;s code as the seller
               </button>
               <Note out={proofSeller} />
             </div>
