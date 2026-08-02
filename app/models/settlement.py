@@ -38,6 +38,15 @@ LEDGER_DIRECTIONS = ("debit", "credit")
 PAYOUT_STATUSES = ("pending", "paid", "failed")
 PAYOUT_METHODS = ("bank", "upi")
 
+# ⚠️ WHAT A PAYOUT IS ALLOWED TO SWEEP UP.
+#
+# `purchase` is deliberately absent. It is the BUYER's record of money they
+# already paid by card — not something Stockpot owes anyone. Sweeping it into
+# a payout would read as a negative balance for every buyer and, worse, would
+# net a buyer's spending against a seller's earnings in a kitchen that does
+# both. Everything that computes what we owe filters on this.
+PAYABLE_KINDS = ("sale_payable", "fee", "adjustment")
+
 
 class DeliveryCode(Base):
     """6-character code, hashed at rest, bound to one listing.
