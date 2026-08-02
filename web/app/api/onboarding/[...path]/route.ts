@@ -33,6 +33,7 @@ const ALLOWED: Record<string, string> = {
   rename: "/kitchens/rename",
   location: "/kitchens/location",
   nearby: "/kitchens/nearby",
+  "demo-area": "/kitchens/demo-area",
   "suggested-stock": "/stock/suggested",
 };
 
@@ -48,6 +49,7 @@ const ALLOWED_GET: Record<string, string> = {
   "mandate-status": "/onboarding/mandate",
   location: "/kitchens/location",
   nearby: "/kitchens/nearby",
+  "demo-area": "/kitchens/demo-area",
   "suggested-stock": "/stock/suggested",
 };
 

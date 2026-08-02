@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Check, Store, Truck } from "@/components/icons";
-import type { KitchenLocation } from "@/lib/api";
+import type { DemoArea, KitchenLocation } from "@/lib/api";
+import PickOnMap from "./PickOnMap";
 
 /*
   Where the kitchen is, and how far it will travel.
@@ -77,7 +78,32 @@ function Radii({
   );
 }
 
-export default function SetLocation({ current }: { current: KitchenLocation }) {
+/** Metres between two points. The same haversine the server uses — a few
+ *  lines is cheaper than a round trip just to warn somebody. */
+function metresBetween(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+) {
+  const R = 6_371_000;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** Past this from every demo kitchen, nothing can ever trade with you. */
+const TOO_FAR_M = 60_000;
+
+export default function SetLocation({
+  current,
+  area,
+}: {
+  current: KitchenLocation;
+  area: DemoArea | null;
+}) {
   const router = useRouter();
   const [deliver, setDeliver] = useState(current.deliver_radius_m);
   const [accept, setAccept] = useState(current.accept_radius_m);
@@ -86,6 +112,7 @@ export default function SetLocation({ current }: { current: KitchenLocation }) {
       ? { lat: current.lat, lng: current.lng }
       : null,
   );
+  const [how, setHow] = useState<"map" | "typed">("map");
   const [locating, setLocating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
@@ -155,6 +182,27 @@ export default function SetLocation({ current }: { current: KitchenLocation }) {
     }
   }
 
+  /*
+    ⚠️ A REAL LOCATION IS USUALLY THE WRONG ONE HERE.
+
+    "Use my location" does exactly what it says, and for anyone not sitting in
+    Bengaluru that puts them thousands of km from every demo kitchen — a
+    correct answer that makes the whole app look broken, because nothing can
+    ever be in range. Rather than silently accepting it, say so and offer the
+    demo centre in one click.
+  */
+  const nearest =
+    pin && area && area.kitchens.length > 0
+      ? Math.min(...area.kitchens.map((k) => metresBetween(pin, k)))
+      : null;
+  const tooFar = nearest !== null && nearest > TOO_FAR_M;
+
+  function useDemoCentre() {
+    if (!area) return;
+    setPin({ lat: area.centre_lat, lng: area.centre_lng });
+    setNote(null);
+  }
+
   return (
     <div className="mt-7">
       {/* ---- where you are ---- */}
@@ -187,11 +235,56 @@ export default function SetLocation({ current }: { current: KitchenLocation }) {
           )}
         </div>
 
-        <details className="mt-3">
-          <summary className="a-quiet cursor-pointer text-sm">
-            Type it in instead
-          </summary>
-          <div className="mt-2.5 flex flex-wrap gap-2">
+        {tooFar && (
+          <div className="note note-warn mt-3">
+            <p className="font-semibold">
+              That is {Math.round((nearest ?? 0) / 1000).toLocaleString()} km
+              from the nearest demo kitchen
+            </p>
+            <p className="mt-1">
+              Everything here is set in Bengaluru, so nothing will ever be
+              close enough to trade with you. Real location, wrong city for a
+              test.
+            </p>
+            <button onClick={useDemoCentre} className="btn btn-primary btn-sm mt-3">
+              Put me among the demo kitchens
+            </button>
+          </div>
+        )}
+
+        {/* Two ways in: point at it, or type it. */}
+        <div className="mt-4 flex gap-2" role="group" aria-label="How to set it">
+          {(["map", "typed"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setHow(m)}
+              aria-pressed={how === m}
+              className={`btn btn-sm ${how === m ? "btn-primary" : "btn-ghost"}`}
+            >
+              {m === "map" ? "Pick on a map" : "Type it in"}
+            </button>
+          ))}
+        </div>
+
+        {how === "map" && area && area.kitchens.length > 0 && (
+          <div className="mt-3">
+            <PickOnMap
+              area={area}
+              pin={pin}
+              onPick={(lat, lng) => {
+                setPin({ lat, lng });
+                setNote(null);
+              }}
+            />
+            <button onClick={useDemoCentre} className="a-quiet mt-2 text-sm">
+              Or drop me in the middle of them
+            </button>
+          </div>
+        )}
+
+        {how === "typed" && (
+          <div className="mt-3 flex flex-wrap gap-2">
             <input
               aria-label="Latitude"
               placeholder="latitude"
@@ -219,7 +312,7 @@ export default function SetLocation({ current }: { current: KitchenLocation }) {
               className="field field-sm w-36 font-mono"
             />
           </div>
-        </details>
+        )}
       </section>
 
       {/* ---- how far ---- */}

@@ -358,6 +358,14 @@ export type Neighbours = {
   detail: string;
 };
 
+/** ⚠️ SEEDED demo kitchens only. A real signup's pin is never returned. */
+export type DemoArea = {
+  centre_lat: number;
+  centre_lng: number;
+  kitchens: { name: string; lat: number; lng: number }[];
+  detail: string;
+};
+
 /** Money, in the same shape the rest of the app prints it. */
 export function money(minor: number, currency = "INR"): string {
   const symbol =

@@ -2,7 +2,12 @@ import Link from "next/link";
 
 import { ArrowLeft } from "@/components/icons";
 import RangeMap from "@/components/RangeMap";
-import { api, type KitchenLocation, type Neighbours } from "@/lib/api";
+import {
+  api,
+  type DemoArea,
+  type KitchenLocation,
+  type Neighbours,
+} from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
 import SetLocation from "./SetLocation";
 
@@ -37,6 +42,10 @@ export default async function LocationPage() {
     headers: serviceHeaders(user.id),
   }).catch(() => null);
 
+  const area = await api<DemoArea>("/kitchens/demo-area", {
+    headers: serviceHeaders(user.id),
+  }).catch(() => null);
+
   return (
     <div className="wrap wrap-narrow py-8 sm:py-12">
       <Link
@@ -55,7 +64,7 @@ export default async function LocationPage() {
           that are too far away out of your auctions entirely.
         </p>
 
-        <SetLocation current={location} />
+        <SetLocation current={location} area={area} />
 
         {/* Only worth drawing once there is something true to draw. */}
         {nearby?.located && nearby.neighbours.length > 0 && (

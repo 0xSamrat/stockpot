@@ -378,3 +378,65 @@ async def nearby(
             else "No other kitchen has set a location yet."
         ),
     )
+
+
+# ⚠️ Middle of the demo kitchens, in Domlur, Bengaluru. Within about 5km of
+# four of them and 15km of the fifth, so a 15km radius reaches every one.
+# Cafe Echo is 128km out in Mysore and is meant to stay out of reach.
+DEMO_CENTRE = (12.9550, 77.6200)
+
+
+class DemoKitchenOut(BaseModel):
+    name: str
+    lat: float
+    lng: float
+
+
+class DemoAreaOut(BaseModel):
+    """Where the demo kitchens are, so a picker has something to aim at.
+
+    ⚠️ SEEDED KITCHENS ONLY — `auth_user_id IS NULL`. A real signup's
+    coordinates are NEVER returned here. `/kitchens/nearby` promises other
+    kitchens see a distance and not an address, and an endpoint that quietly
+    handed out everybody's pin would break that promise from the other side.
+    These six are fictional and exist to be traded with.
+    """
+
+    centre_lat: float
+    centre_lng: float
+    kitchens: list[DemoKitchenOut]
+    detail: str
+
+
+@router.get("/demo-area", response_model=DemoAreaOut)
+async def demo_area(
+    _: Restaurant = Depends(current_restaurant),
+    session: AsyncSession = Depends(get_session),
+) -> DemoAreaOut:
+    rows = (
+        (
+            await session.execute(
+                select(Restaurant)
+                .where(
+                    Restaurant.auth_user_id.is_(None),
+                    Restaurant.lat.is_not(None),
+                    Restaurant.lng.is_not(None),
+                )
+                .order_by(Restaurant.name)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return DemoAreaOut(
+        centre_lat=DEMO_CENTRE[0],
+        centre_lng=DEMO_CENTRE[1],
+        kitchens=[
+            DemoKitchenOut(name=r.name, lat=float(r.lat), lng=float(r.lng))
+            for r in rows
+        ],
+        detail=(
+            "The demo kitchens are in Bengaluru. Put yourself among them and "
+            "your agent will have somebody to trade with."
+        ),
+    )
