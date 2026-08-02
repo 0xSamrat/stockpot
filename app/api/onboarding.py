@@ -627,6 +627,24 @@ def prava_client_for(settings) -> tuple[object, bool]:
     return FakePravaClient(), False
 
 
+def prava_is_sandbox(settings) -> bool:
+    """Is no real money reachable from here?
+
+    ⚠️ THIS IS NOT `not live`, AND CONFUSING THE TWO HID A FEATURE.
+
+    `live` above means "the real Prava client rather than the recorded-fixture
+    fake". Pointed at `sandbox.api.prava.space` with a test key, `live` is
+    TRUE — the client is real, the money is not. A screen asking "is this
+    safe to show a test card on?" needs this instead, and using `live` for it
+    hid the test card on the one environment that wants it.
+    """
+    url = (settings.prava_base_url or "").lower()
+    key = settings.prava_secret_key or ""
+    if not url or not key:
+        return True  # the fake — nothing can move
+    return "sandbox" in url or key.startswith("sk_test_")
+
+
 class MandateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -684,6 +702,7 @@ async def open_card_authorisation(
         "cap_minor": cap,
         "currency": settings.currency,
         "live": live,
+        "sandbox": prava_is_sandbox(settings),
         "detail": (
             f"Approve up to {money(cap, settings.currency)} with your passkey. "
             "Nothing is taken now, and nothing is taken until food is delivered."
@@ -717,6 +736,7 @@ async def card_authorisation_status(
             "authorised": False,
             "unknown": True,
             "live": live,
+            "sandbox": prava_is_sandbox(settings),
             "detail": f"Could not check with the card provider: {exc}",
         }
     finally:
@@ -727,12 +747,14 @@ async def card_authorisation_status(
             "authorised": False,
             "unknown": False,
             "live": live,
+            "sandbox": prava_is_sandbox(settings),
             "detail": "No card approved yet. This is optional — you can do it later.",
         }
     return {
         "authorised": True,
         "unknown": False,
         "live": live,
+        "sandbox": prava_is_sandbox(settings),
         "cap_minor": found.approved_amount_minor,
         "remaining_minor": found.remaining_minor,
         "currency": found.currency,

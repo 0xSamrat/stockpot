@@ -2,12 +2,17 @@
 
 import { useState } from "react";
 
+import TestCard from "./TestCard";
+
 import { Card, Check } from "@/components/icons";
 
 export type Status = {
   authorised: boolean;
   unknown?: boolean;
+  /** True when the REAL Prava client is in use — not "production". */
   live: boolean;
+  /** True when no real money can move. This is the one screens should guard on. */
+  sandbox?: boolean;
   cap_minor?: number;
   remaining_minor?: number;
   currency?: string;
@@ -18,6 +23,7 @@ type Opened = {
   approve_url: string;
   cap_minor: number;
   live: boolean;
+  sandbox?: boolean;
   detail: string;
   expires_note: string;
 };
@@ -155,6 +161,10 @@ export default function AuthoriseCard({
               {busy === "open" ? "Opening…" : "Authorise my card"}
             </button>
           </div>
+
+          {/* Before you click, too — so it can be copied ahead of the
+              approval page opening in another tab. */}
+          {!opened && <TestCard sandbox={status.sandbox ?? !status.live} />}
         </div>
       )}
 
@@ -178,11 +188,11 @@ export default function AuthoriseCard({
               {busy === "check" ? "Checking…" : "I have approved it"}
             </button>
           </div>
-          {!opened.live && (
-            <p className="mt-3 text-sm text-warn">
-              Sandbox — this is not a real card.
-            </p>
-          )}
+          {/* ⚠️ SHOWN AT THE MOMENT IT IS NEEDED, not buried in a fixture.
+              The approval page is open in the other tab and it is asking for
+              a card RIGHT NOW — including an OTP that sandbox never sends,
+              which blocked a whole demo run on 30 Jul. */}
+          <TestCard sandbox={opened.sandbox ?? !opened.live} />
         </div>
       )}
 

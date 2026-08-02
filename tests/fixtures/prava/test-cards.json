@@ -44,6 +44,12 @@
       "number": "4622943123137854",
       "cvv": "799",
       "expiry": "12/27"
+    },
+    {
+      "number": "4622943123137888",
+      "cvv": "408",
+      "expiry": "12/27",
+      "added": "2026-08-02, a sixth card — rehearsing burns them"
     }
   ],
   "_passkey_accumulation_note": [
