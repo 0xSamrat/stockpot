@@ -6,8 +6,13 @@ import { money } from "@/lib/api";
  *
  * ⚠️ IT USES THE KITCHEN'S OWN NUMBERS, not a worked example. "The buyer paid
  * ₹1,000, we kept ₹28, you get ₹972" lands; "buyer → platform → seller" does
- * not. When there are no numbers yet it shows the shape with the amounts left
- * blank rather than inventing a sale that never happened.
+ * not.
+ *
+ * Before there are any numbers it drops the figures ENTIRELY rather than
+ * showing three em-dashes. A dash is not a fact, it is a gap where a fact
+ * should be, and a new owner reading a row of them learns nothing except that
+ * something is missing. Without them the same three boxes still answer the
+ * question they came with: how does money reach my bank?
  *
  * The honest bit is the middle box. Money really does sit with Stockpot for a
  * while, and pretending the two kitchens pay each other directly would be a
@@ -27,27 +32,26 @@ export default function MoneyFlow({
   currency: string;
 }) {
   const has = earnedMinor > 0;
-  const amount = (minor: number) => (has ? money(minor, currency) : "—");
 
   const steps = [
     {
       icon: <Card className="h-4 w-4" />,
       label: "The buyer's card",
-      value: amount(earnedMinor),
+      value: has ? money(earnedMinor, currency) : null,
       note: "Charged only after you deliver and they accept it.",
       tone: "text-ink",
     },
     {
       icon: <Leaf className="h-4 w-4" />,
       label: "Stockpot",
-      value: has ? `− ${money(feesMinor, currency)}` : "—",
+      value: has ? `− ${money(feesMinor, currency)}` : null,
       note: `We keep ${feePercent}. The money stops here on the way through.`,
       tone: "text-warn",
     },
     {
       icon: <Store className="h-4 w-4" />,
       label: "Your bank",
-      value: amount(netMinor),
+      value: has ? money(netMinor, currency) : null,
       note: "Sent by bank transfer, with a reference you can check.",
       tone: "text-go",
     },
@@ -56,11 +60,13 @@ export default function MoneyFlow({
   return (
     <section className="surface p-5 sm:p-7">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="h2">Where your money goes</h2>
+        <h2 className="h2">
+          {has ? "Where your money goes" : "How the money will reach you"}
+        </h2>
         {/* ⚠️ SAY THESE ARE LIFETIME FIGURES. Without it, "your bank
             ₹5,920.46" sits next to a headline of ₹1,858.47 owed and reads
             like a contradiction. */}
-        <span className="text-xs text-faint">every sale so far</span>
+        {has && <span className="text-xs text-faint">every sale so far</span>}
       </div>
       <p className="mt-1.5 text-sm text-dim">
         It travels through us rather than straight from the other kitchen.
@@ -76,9 +82,11 @@ export default function MoneyFlow({
                 {s.icon}
                 {s.label}
               </span>
-              <span className={`tabular text-xl font-bold ${s.tone}`}>
-                {s.value}
-              </span>
+              {s.value && (
+                <span className={`tabular text-xl font-bold ${s.tone}`}>
+                  {s.value}
+                </span>
+              )}
               <span className="mt-auto pt-1 text-xs leading-relaxed text-faint">
                 {s.note}
               </span>

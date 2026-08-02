@@ -70,6 +70,115 @@ export default async function EarningsPage() {
 
   const currency = balance.currency;
 
+  /*
+    ⚠️ AN EMPTY EARNINGS PAGE USED TO BE SIX EMPTY BOXES.
+
+    Three ₹0.00 headline figures, a diagram of em-dashes, "None yet.",
+    "Nothing yet.", and "We have nowhere to send your money yet." — five
+    containers saying the same nothing in five different ways, and not one of
+    them telling a new owner what to do about it.
+
+    Nobody arrives here to admire a zero. They arrive asking "how do I get
+    paid?". So until there is money to report, the page answers that question
+    instead and shows nothing else.
+  */
+  const nothingYet =
+    balance.earned_minor === 0 && payouts.length === 0 && lines.length === 0;
+
+  if (nothingYet) {
+    return (
+      <div className="wrap wrap-narrow py-8 sm:py-12">
+        <p className="eyebrow">{kitchen.name}</p>
+        <h1 className="h1 mt-1">Your earnings</h1>
+        <p className="lede mt-2 max-w-xl">
+          You have not been paid anything yet. Here is exactly how it will
+          arrive.
+        </p>
+
+        <ol className="mt-7 grid gap-3">
+          {[
+            {
+              title: "Sell something",
+              body: "Your agent offers food you will not get through, or bids for what you are short of. It only spends within the limit you set.",
+              href: "/market",
+              cta: "See the market",
+            },
+            {
+              title: "Hand it over",
+              body: "You deliver, and the buyer says what actually turned up. Nothing is charged until they do.",
+              href: "/handover",
+              cta: "See deliveries",
+            },
+            {
+              title: `The money lands here, less our ${balance.fee_percent}`,
+              body: "Their card is charged for what they accepted. Your share shows up on this page, ready to send to your bank.",
+              href: null,
+              cta: null,
+            },
+          ].map((step, i) => (
+            <li key={step.title} className="surface flex gap-4 p-5">
+              <span className="bg-accent text-on-accent flex h-7 w-7 flex-none items-center justify-center rounded-full text-sm font-semibold">
+                {i + 1}
+              </span>
+              <div className="min-w-0">
+                <p className="font-semibold">{step.title}</p>
+                <p className="mt-1 text-sm leading-relaxed text-dim">
+                  {step.body}
+                </p>
+                {step.href && (
+                  <Link href={step.href} className="a-quiet mt-2 inline-block text-sm">
+                    {step.cta} →
+                  </Link>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        <div className="mt-4">
+          <MoneyFlow
+            earnedMinor={balance.earned_minor}
+            feesMinor={balance.fees_minor}
+            netMinor={balance.earned_minor - balance.fees_minor}
+            feePercent={balance.fee_percent}
+            currency={currency}
+          />
+        </div>
+
+        {/* The one thing they can usefully do today — and it is not urgent,
+            so it does not shout. Buying needs no bank details at all. */}
+        <section className="surface mt-4 p-5">
+          <h2 className="h2">Where should we send it?</h2>
+          {account?.configured ? (
+            <>
+              <p className="mt-2 flex items-center gap-2 font-semibold">
+                <Store className="h-4 w-4 text-faint" />
+                <span className="tabular">{account.masked}</span>
+              </p>
+              <p className="mt-1 text-sm text-dim">
+                Ready. Your first sale will have somewhere to go.
+              </p>
+              <Link href="/onboarding/payout" className="btn btn-ghost btn-sm mt-4">
+                Change
+              </Link>
+            </>
+          ) : (
+            <>
+              <p className="mt-2 text-sm leading-relaxed text-dim">
+                Add your bank details whenever you like — there is no rush, and
+                buying needs none of this. Your earnings wait for you either
+                way.
+              </p>
+              <Link href="/onboarding/payout" className="btn btn-accent btn-sm mt-4">
+                Add your bank details
+              </Link>
+            </>
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="wrap py-8 sm:py-12">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -205,8 +314,10 @@ export default async function EarningsPage() {
               </>
             ) : (
               <>
-                <p className="mt-2 text-sm text-dim">
-                  We have nowhere to send your money yet.
+                <p className="mt-2 text-sm leading-relaxed text-dim">
+                  {balance.owed_minor > 0
+                    ? `Your ${money(balance.owed_minor, currency)} is safe and waiting. Add a bank account and you can send it over.`
+                    : "Add a bank account and your earnings will have somewhere to go."}
                 </p>
                 <p className="mt-2 text-xs text-faint">{account?.note}</p>
                 <Link
@@ -219,14 +330,11 @@ export default async function EarningsPage() {
             )}
           </section>
 
-          {/* Every transfer and its real state. */}
-          <section className="surface overflow-hidden">
-            <h2 className="h2 border-b border-line px-5 py-4">Transfers</h2>
-            {payouts.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-dim">
-                None yet.
-              </p>
-            ) : (
+          {/* Every transfer and its real state. Absent until there is one:
+              a panel containing the words "None yet." is not information. */}
+          {payouts.length > 0 && (
+            <section className="surface overflow-hidden">
+              <h2 className="h2 border-b border-line px-5 py-4">Transfers</h2>
               <ul className="rows">
                 {payouts.map((p) => (
                   <li key={p.id} className="px-5 py-4">
@@ -273,8 +381,8 @@ export default async function EarningsPage() {
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
+            </section>
+          )}
         </div>
       </div>
     </div>
