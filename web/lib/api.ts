@@ -193,6 +193,13 @@ export type LinkCode = {
   instructions: string;
 };
 
+export type Settled = {
+  /** Every succeeded charge, all time. */
+  total_minor: number;
+  charges: number;
+  currency: string;
+};
+
 export type Trade = {
   listing_id: string;
   kind: "SURPLUS" | "SHORTAGE";

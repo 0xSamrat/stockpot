@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { API_URL, money } from "@/lib/api";
 import { tidyQty } from "@/lib/format";
@@ -69,10 +70,28 @@ export type Neighbourhood = Record<
 
 export default function MarketLive({
   neighbourhood = {},
+  settledMinor = 0,
+  settledCount = 0,
 }: {
   neighbourhood?: Neighbourhood;
+  /** What has actually settled, from the ledger. See market/page.tsx. */
+  settledMinor?: number;
+  settledCount?: number;
 }) {
+  const router = useRouter();
   const [events, setEvents] = useState<Event[]>([]);
+
+  /*
+    The feed is opened ONCE and must stay open. Listing `router` as a
+    dependency of that effect would tear the connection down and rebuild it
+    whenever the router identity changed, which is the one thing a live feed
+    must not do. Same ref dance as HandoverClient: the handler always reaches
+    the latest router without the effect depending on it.
+  */
+  const routerRef = useRef(router);
+  useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
   const [live, setLive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seen = useRef(new Set<string>());
@@ -137,6 +156,10 @@ export default function MarketLive({
             ...prev,
           ].slice(0, 60),
         );
+
+        // Money moved. Ask the server for the new total rather than trying to
+        // add it up here — see the note above `charged`.
+        if (type === "settlement.charged") routerRef.current.refresh();
       } catch {
         /* a malformed frame must not kill the stream */
       }
@@ -158,9 +181,21 @@ export default function MarketLive({
     };
   }, []);
 
-  const charged = events
-    .filter((e) => e.type === "settlement.charged")
-    .reduce((sum, e) => sum + (Number(e.data.amount_minor) || 0), 0);
+  /*
+    ⚠️ THE LEDGER IS THE TOTAL. THIS SCREEN DOES NOT DO THE ARITHMETIC.
+
+    It used to add up the charge events it happened to see, which is ₹0.00 for
+    anyone who opened the page after the fact — and that is everyone, because
+    the replay window fills with auction churn within minutes.
+
+    Summing the server figure AND the live events would double-count anything
+    already inside the replay, and telling them apart by timestamp means
+    reading a clock during render, which React rightly forbids. So the server
+    keeps the count, and a charge landing simply asks it again — see the
+    router.refresh() in the feed handler below.
+    */
+  const charged = settledMinor;
+  const chargeCount = settledCount;
 
   return (
     <div className="mt-6">
@@ -178,7 +213,9 @@ export default function MarketLive({
           <div className="tabular text-3xl font-bold tracking-tight text-go">
             {money(charged)}
           </div>
-          <div className="eyebrow mt-0.5">settled on screen</div>
+          <div className="eyebrow mt-0.5">
+            settled · {chargeCount} deliver{chargeCount === 1 ? "y" : "ies"} paid
+          </div>
         </div>
       </div>
 

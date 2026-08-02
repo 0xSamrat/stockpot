@@ -178,3 +178,79 @@ async def test_publishing_never_breaks_a_delivery(client, redis, trade, monkeypa
         f"/fulfilment/{trade['listing_id']}/enroute", headers=trade["seller"]
     )
     assert r.status_code == 200, "a broken feed stopped a real delivery"
+
+
+# ==========================================================================
+# The total on the market screen
+# ==========================================================================
+#
+# ⚠️ "SETTLED ON SCREEN" WAS A SESSION COUNTER AND READ AS A FACT.
+#
+# It summed only the charge events that arrived while that browser tab happened
+# to be open, and the feed replays a fixed window of recent history. The brain
+# opens auctions every thirty seconds, so within minutes that window is all
+# auction churn and every delivery has scrolled out of it. Money had genuinely
+# moved — four charges on the stream, real rows in the ledger — and the screen
+# still said ₹0.00. A number that is only true if you were watching at the
+# right moment is not a number worth showing.
+
+
+async def test_the_settled_total_counts_money_that_actually_moved(client, redis, trade):
+    before = (await client.get("/exchange/settled")).json()
+
+    code = (
+        await client.get(
+            f"/fulfilment/{trade['listing_id']}/code", headers=trade["buyer"]
+        )
+    ).json()["code"]
+    await client.post(
+        f"/fulfilment/{trade['listing_id']}/enroute", headers=trade["seller"]
+    )
+    await client.post(
+        f"/fulfilment/{trade['listing_id']}/verify",
+        headers=trade["seller"],
+        json={"code": code},
+    )
+    await client.post(
+        f"/fulfilment/{trade['listing_id']}/inspect",
+        headers=trade["buyer"],
+        json={"outcome": "accepted", "accepted_qty": "15"},
+    )
+    await client.post(
+        f"/fulfilment/{trade['listing_id']}/charge", headers=trade["seller"]
+    )
+
+    after = (await client.get("/exchange/settled")).json()
+
+    assert after["total_minor"] > before["total_minor"]
+    assert after["charges"] == before["charges"] + 1
+    assert after["currency"] == "INR"
+
+
+async def test_a_failed_charge_is_not_counted_as_settled(client, db_session, trade):
+    """Only money that MOVED. A charge row that exists is not a payment — the
+    whole reason `status` is on that table (see the Charge docstring)."""
+    import uuid as _uuid
+
+    from app.models import Charge, Delivery
+
+    delivery = Delivery(listing_id=_uuid.UUID(trade["listing_id"]))
+    db_session.add(delivery)
+    await db_session.flush()
+
+    before = (await client.get("/exchange/settled")).json()
+    db_session.add(
+        Charge(
+            listing_id=_uuid.UUID(trade["listing_id"]),
+            delivery_confirmation_id=delivery.id,
+            amount_minor=999_999,
+            currency="INR",
+            status="failed",
+            prava_idempotency_key=f"test:failed:{_uuid.uuid4()}",
+        )
+    )
+    await db_session.flush()
+
+    after = (await client.get("/exchange/settled")).json()
+
+    assert after["total_minor"] == before["total_minor"]

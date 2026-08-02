@@ -82,17 +82,31 @@ export default async function EarningsPage() {
     paid?". So until there is money to report, the page answers that question
     instead and shows nothing else.
   */
-  const nothingYet =
-    balance.earned_minor === 0 && payouts.length === 0 && lines.length === 0;
+  /*
+    ⚠️ "HAS NEVER SOLD" IS NOT THE SAME AS "HAS NO HISTORY".
 
-  if (nothingYet) {
+    The guard was `lines.length === 0`, so a kitchen that had only ever BOUGHT
+    fell straight through to the full statement: three ₹0.00 headline figures
+    under the word "earnings", and beneath them a single line reading
+    "Bought −₹801.32". Every number on it correct, and the page as a whole
+    saying nothing a person could act on. Buying is not earning, and a purchase
+    is not a reason to show an earnings dashboard.
+
+    What matters is whether anything has ever been SOLD. Purchases still get
+    shown — at the bottom, under their own heading, after the explanation.
+  */
+  const soldSomething = balance.earned_minor > 0 || payouts.length > 0;
+  const purchases = lines.filter((l) => l.kind === "purchase");
+
+  if (!soldSomething) {
     return (
       <div className="wrap wrap-narrow py-8 sm:py-12">
         <p className="eyebrow">{kitchen.name}</p>
         <h1 className="h1 mt-1">Your earnings</h1>
         <p className="lede mt-2 max-w-xl">
-          You have not been paid anything yet. Here is exactly how it will
-          arrive.
+          {purchases.length > 0
+            ? "You have bought, but not sold. Money lands here when a delivery you SOLD is confirmed — here is how."
+            : "You have not been paid anything yet. Here is exactly how it will arrive."}
         </p>
 
         <ol className="mt-7 grid gap-3">
@@ -175,6 +189,35 @@ export default async function EarningsPage() {
             </>
           )}
         </section>
+
+        {/* What they HAVE done, after the explanation rather than instead of
+            it. Money out, on a page about money in — so it says which. */}
+        {purchases.length > 0 && (
+          <section className="surface mt-4 overflow-hidden">
+            <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-4">
+              <h2 className="h2">What you have bought</h2>
+              <span className="text-xs text-faint">money out, not in</span>
+            </div>
+            <ul className="rows">
+              {purchases.map((line) => (
+                <li key={line.id} className="px-5 py-3.5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-sm font-medium">Bought</span>
+                    <span className="tabular shrink-0 text-sm font-semibold">
+                      −{money(line.amount_minor, line.currency)}
+                    </span>
+                  </div>
+                  {line.memo && (
+                    <p className="mt-0.5 text-xs text-dim">{line.memo}</p>
+                  )}
+                  <p className="mt-0.5 text-xs text-faint">
+                    {new Date(line.at).toLocaleString()}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     );
   }
