@@ -8,7 +8,9 @@ import {
   type PayoutAccount,
   type PayoutBalance,
   type StatementLine,
+  type Trade,
 } from "@/lib/api";
+import { tidyQty } from "@/lib/format";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
 import CashOut from "./CashOut";
 import MoneyFlow from "./MoneyFlow";
@@ -44,13 +46,18 @@ export default async function EarningsPage() {
 
   // One failure must not blank the page — an owner looking for their money
   // should see everything that IS working.
-  const [balance, account, payouts, lines] = await Promise.all([
+  const [balance, account, payouts, lines, trades] = await Promise.all([
     api<PayoutBalance>("/payouts/balance", { headers }).catch(() => null),
     api<PayoutAccount>("/payouts/account", { headers }).catch(() => null),
     api<Payout[]>("/payouts", { headers }).catch(() => []),
     api<StatementLine[]>("/payouts/statement?limit=40", { headers }).catch(
       () => [],
     ),
+    // ⚠️ THE SAME PER-ACCOUNT CALL THE DELIVERIES PAGE MAKES. Every one of
+    // these resolves the kitchen from the caller's own credentials, so this
+    // page can only ever be about the person reading it. Pinned by
+    // tests/test_earnings_are_private.py.
+    api<Trade[]>("/fulfilment", { headers }).catch(() => []),
   ]);
 
   if (!balance) {
@@ -98,6 +105,28 @@ export default async function EarningsPage() {
   const soldSomething = balance.earned_minor > 0 || payouts.length > 0;
   const purchases = lines.filter((l) => l.kind === "purchase");
 
+  /*
+    ⚠️ IN, OUT, AND THE DIFFERENCE — AND IT IS NOT "PROFIT".
+
+    An owner wants to know whether trading here has left them up or down. But
+    the food they buy gets cooked and sold to diners, so calling money-out a
+    loss would be a lie dressed as an accounting term. This is the difference
+    between what Stockpot has paid them and what Stockpot has charged them, on
+    these trades only, and the page says exactly that underneath.
+
+    `earned_minor` is GROSS. Ours comes out of it, so the figure an owner
+    actually receives is earned minus fees — the same rule as the headline.
+  */
+  const inMinor = balance.earned_minor - balance.fees_minor;
+  const outMinor = purchases.reduce((sum, l) => sum + l.amount_minor, 0);
+  const netMinor = inMinor - outMinor;
+  const sales = lines.filter((l) => l.kind === "sale_payable").length;
+
+  /* Money lines say "Sold −₹801.32". A trade says "2.767kg of Paneer from
+     Cafe Delta". Joined on the listing so history reads like the deliveries
+     page rather than like a bank statement. */
+  const tradeFor = new Map(trades.map((t) => [t.listing_id, t]));
+
   if (!soldSomething) {
     return (
       <div className="wrap wrap-narrow py-8 sm:py-12">
@@ -140,7 +169,10 @@ export default async function EarningsPage() {
                   {step.body}
                 </p>
                 {step.href && (
-                  <Link href={step.href} className="a-quiet mt-2 inline-block text-sm">
+                  <Link
+                    href={step.href}
+                    className="a-quiet mt-2 inline-block text-sm"
+                  >
                     {step.cta} →
                   </Link>
                 )}
@@ -172,7 +204,10 @@ export default async function EarningsPage() {
               <p className="mt-1 text-sm text-dim">
                 Ready. Your first sale will have somewhere to go.
               </p>
-              <Link href="/onboarding/payout" className="btn btn-ghost btn-sm mt-4">
+              <Link
+                href="/onboarding/payout"
+                className="btn btn-ghost btn-sm mt-4"
+              >
                 Change
               </Link>
             </>
@@ -183,7 +218,10 @@ export default async function EarningsPage() {
                 buying needs none of this. Your earnings wait for you either
                 way.
               </p>
-              <Link href="/onboarding/payout" className="btn btn-accent btn-sm mt-4">
+              <Link
+                href="/onboarding/payout"
+                className="btn btn-accent btn-sm mt-4"
+              >
                 Add your bank details
               </Link>
             </>
@@ -238,8 +276,59 @@ export default async function EarningsPage() {
         />
       </header>
 
-      {/* The three numbers that matter, biggest first. */}
-      <div className="mt-7 grid gap-3 sm:grid-cols-3">
+      {/* ⚠️ WHAT TRADING HERE HAS DONE TO THEM, BEFORE ANYTHING ELSE.
+          The page opened on three payout figures — owed, on its way, paid —
+          which answer "where is my money" and not "how am I doing". An owner
+          asks the second one first. */}
+      <section className="surface mt-7 p-5 sm:p-6">
+        <div className="grid gap-5 sm:grid-cols-3">
+          <div>
+            <p className="eyebrow">Money in</p>
+            <p className="tabular mt-1.5 text-3xl font-bold text-go">
+              {money(inMinor, currency)}
+            </p>
+            <p className="mt-1 text-xs text-faint">
+              {sales} sale{sales === 1 ? "" : "s"}, after our{" "}
+              {balance.fee_percent}
+            </p>
+          </div>
+          <div>
+            <p className="eyebrow">Money out</p>
+            <p className="tabular mt-1.5 text-3xl font-bold text-warn">
+              {money(outMinor, currency)}
+            </p>
+            <p className="mt-1 text-xs text-faint">
+              {purchases.length} purchase{purchases.length === 1 ? "" : "s"}
+            </p>
+          </div>
+          <div>
+            <p className="eyebrow">Difference</p>
+            <p
+              className={`tabular mt-1.5 text-3xl font-bold ${
+                netMinor > 0 ? "text-go" : netMinor < 0 ? "text-warn" : ""
+              }`}
+            >
+              {netMinor < 0 ? "−" : ""}
+              {money(Math.abs(netMinor), currency)}
+            </p>
+            <p className="mt-1 text-xs text-faint">
+              {netMinor >= 0 ? "ahead" : "behind"} on these trades
+            </p>
+          </div>
+        </div>
+        {/* ⚠️ NOT "PROFIT". The food they buy gets cooked and sold to diners,
+            so calling money-out a loss would be a lie in accountant's
+            clothing. Say what the number is and what it is not. */}
+        <p className="mt-4 border-t border-line pt-4 text-xs leading-relaxed text-faint">
+          Trades made through Stockpot only — not your whole kitchen&apos;s
+          books. What you buy here still gets cooked and sold on, so
+          &ldquo;behind&rdquo; is not a loss.
+        </p>
+      </section>
+
+      {/* Where that money physically is. */}
+      <p className="eyebrow mt-7">Getting it to your bank</p>
+      <div className="mt-2 grid gap-3 sm:grid-cols-3">
         <div className="surface p-5">
           <p className="eyebrow">Owed to you</p>
           <p className="tabular mt-1.5 text-3xl font-bold text-go">
@@ -279,56 +368,6 @@ export default async function EarningsPage() {
             feePercent={balance.fee_percent}
             currency={currency}
           />
-
-          {/* Every line, including what they bought. */}
-          <section className="surface overflow-hidden">
-            <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-4">
-              <h2 className="h2">Every line</h2>
-              <span className="text-xs text-faint">newest first</span>
-            </div>
-
-            {lines.length === 0 ? (
-              <p className="px-5 py-10 text-center text-sm text-dim">
-                Nothing yet. A line appears here the moment a delivery you sold
-                is confirmed and the buyer&apos;s card is charged.
-              </p>
-            ) : (
-              <ul className="rows">
-                {lines.map((line) => {
-                  const isFee = line.kind === "fee";
-                  const isEarning = line.kind === "sale_payable";
-                  return (
-                    // Name and amount on one line, everything else beneath.
-                    // Letting the memo share the line pushed the amount onto
-                    // a row of its own as soon as it got long, so the column
-                    // of figures stopped lining up on a phone.
-                    <li key={line.id} className="px-5 py-3.5">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-sm font-medium">
-                          {KIND_LABEL[line.kind] ?? line.kind}
-                        </span>
-                        <span
-                          className={`tabular shrink-0 text-sm font-semibold ${
-                            isEarning ? "text-go" : isFee ? "text-warn" : ""
-                          }`}
-                        >
-                          {isEarning ? "+" : "−"}
-                          {money(line.amount_minor, line.currency)}
-                        </span>
-                      </div>
-                      {line.memo && (
-                        <p className="mt-0.5 text-xs text-dim">{line.memo}</p>
-                      )}
-                      <p className="mt-0.5 text-xs text-faint">
-                        {new Date(line.at).toLocaleString()}
-                        {line.settled && " · sent"}
-                      </p>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
         </div>
 
         <div className="grid content-start gap-4">
@@ -428,6 +467,74 @@ export default async function EarningsPage() {
           )}
         </div>
       </div>
+
+      {/* ⚠️ A TRADE, NOT A LEDGER LINE.
+            This read "Sold +₹471.42 / paid to Stockpot on delivery
+            confirmation" — true, and unrecognisable. What an owner remembers
+            is the food and the kitchen it went to. The line still carries
+            the exact money and the fee, because hiding either would be
+            worse; it just leads with something human. */}
+      <section className="surface overflow-hidden">
+        <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-4">
+          <h2 className="h2">Your trades</h2>
+          <span className="text-xs text-faint">newest first · only yours</span>
+        </div>
+
+        {lines.length === 0 ? (
+          <p className="px-5 py-10 text-center text-sm text-dim">
+            Nothing yet. A trade appears here the moment one of your deliveries
+            is confirmed and the card is charged.
+          </p>
+        ) : (
+          <ul className="rows">
+            {lines.map((line) => {
+              const isFee = line.kind === "fee";
+              const isEarning = line.kind === "sale_payable";
+              return (
+                // Name and amount on one line, everything else beneath.
+                // Letting the memo share the line pushed the amount onto
+                // a row of its own as soon as it got long, so the column
+                // of figures stopped lining up on a phone.
+                <li key={line.id} className="px-5 py-3.5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-sm font-medium">
+                      {(() => {
+                        const t = line.listing_id
+                          ? tradeFor.get(line.listing_id)
+                          : undefined;
+                        if (!t) return KIND_LABEL[line.kind] ?? line.kind;
+                        const who = t.other_party
+                          ? `${t.your_role === "buyer" ? "from" : "to"} ${t.other_party}`
+                          : "";
+                        return isFee
+                          ? `Our ${balance.fee_percent} on ${t.item ?? "that sale"}`
+                          : `${tidyQty(t.qty)}${t.unit} of ${t.item ?? "an ingredient"} ${who}`;
+                      })()}
+                    </span>
+                    <span
+                      className={`tabular shrink-0 text-sm font-semibold ${
+                        isEarning ? "text-go" : isFee ? "text-warn" : ""
+                      }`}
+                    >
+                      {isEarning ? "+" : "−"}
+                      {money(line.amount_minor, line.currency)}
+                    </span>
+                  </div>
+                  {line.memo && !line.listing_id && (
+                    <p className="mt-0.5 text-xs text-dim">{line.memo}</p>
+                  )}
+                  <p className="mt-0.5 text-xs text-faint">
+                    {isEarning ? "you sold" : isFee ? "our cut" : "you bought"}
+                    {" · "}
+                    {new Date(line.at).toLocaleString()}
+                    {line.settled && " · sent to your bank"}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
