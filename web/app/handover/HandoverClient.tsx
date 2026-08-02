@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { money, type Fulfilment, type Trade } from "@/lib/api";
+import { tidyQty } from "@/lib/format";
 
 /*
   Beat 4 — the handover, where money moves.
@@ -191,6 +192,8 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
     who: "buyer" | "seller" | null;
     title: string;
     detail: string;
+    /** Only where the two-people instruction breaks down for one person. */
+    solo?: string;
   }[] = [
     {
       who: "buyer",
@@ -209,6 +212,12 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
       title: "Type the code the buyer reads out",
       detail:
         "You have arrived. Ask the buyer for their code and type it in. Saying it out loud in person is what proves the delivery really happened. Three wrong tries and it locks.",
+      // ⚠️ "ASK THE BUYER" IS ADVICE YOU CANNOT TAKE WHEN YOU ARE BOTH.
+      // Driving the demo single-handed, the code is not something you can be
+      // told — it is behind a button on the panel opposite, and nothing said
+      // so. This is the one instruction that has to differ for one person at
+      // one screen, so it is the one that gets a second line.
+      solo: "Doing this on your own? Press \u201cShow it again\u201d on the buyer\u2019s side to read the code, then type it here.",
     },
     {
       who: "buyer",
@@ -251,10 +260,32 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
             onChange={(e) => pickTrade(e.target.value)}
             className="field field-sm w-full min-w-0 sm:w-auto sm:min-w-72 sm:flex-none"
           >
+            {/* ⚠️ "9.800kg · ₹2,673.44 · SHORTAGE" DESCRIBES A SHAPE, NOT A
+                DELIVERY. Two trades of similar size were indistinguishable, and
+                the one word anybody recognises their own trade by — what the
+                food is — was not on the line at all. Food first, then who it is
+                with, then the money. */}
             {trades.map((t) => (
               <option key={t.listing_id} value={t.listing_id}>
-                {t.qty}
-                {t.unit} · {money(t.price_minor)} · {t.kind}
+                {[
+                  t.item ?? "Ingredient",
+                  `${tidyQty(t.qty)}${t.unit}`,
+                  t.other_party
+                    ? `${t.your_role === "buyer" ? "from" : "to"} ${t.other_party}`
+                    : null,
+                  money(t.price_minor),
+                  t.at
+                    ? new Date(t.at).toLocaleString(undefined, {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : null,
+                  t.settled ? "paid" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </option>
             ))}
           </select>
@@ -262,6 +293,21 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
             refresh
           </button>
         </div>
+
+        {/* The picked option is only readable while the dropdown is open, so
+            the trade names itself here too: what, with whom, which way round. */}
+        {state && (
+          <p className="mt-3 text-sm text-dim">
+            <span className="font-semibold text-ink">
+              {tidyQty(state.qty)}
+              {state.unit} of {state.item ?? "an ingredient"}
+            </span>{" "}
+            — {state.seller.name} delivering to {state.buyer.name}
+            {state.winning_price_minor !== null &&
+              `, for ${money(state.winning_price_minor)}`}
+            .
+          </p>
+        )}
 
         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-4">
           {["won", "code issued", "en route", "code checked", "inspected", "paid"].map(
@@ -285,6 +331,9 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-dim">
           {next.detail}
         </p>
+        {next.solo && (
+          <p className="note note-warn mt-3 max-w-2xl text-sm">{next.solo}</p>
+        )}
         {turn && (
           <p className="mt-3 text-xs text-faint">
             In real life these are two different people in two different

@@ -49,6 +49,7 @@ from app.models import (
     Charge,
     Delivery,
     DeliveryCode,
+    Item,
     Listing,
     Mandate,
     Restaurant,
@@ -134,10 +135,13 @@ async def state(
         await session.execute(select(Charge).where(Charge.listing_id == listing_id))
     ).scalar_one_or_none()
 
+    item = await session.get(Item, listing.item_id)
+
     return {
         "listing_id": str(listing.id),
         "status": listing.status,
         "kind": listing.kind,
+        "item": item.name if item else None,
         "qty": str(listing.qty),
         "unit": listing.unit,
         "currency": listing.currency,
@@ -453,6 +457,15 @@ async def my_trades(
         )
         if me.id not in (seller_id, buyer_id):
             continue
+        # ⚠️ A TRADE HAS TO BE NAMEABLE. The picker on the deliveries screen
+        # read "9.800kg · ₹2,673.44 · SHORTAGE", which describes a shape, not a
+        # delivery. Run two trades of similar size and nothing on that line
+        # tells them apart. What the food IS, and who it is WITH, are the two
+        # things a person actually uses to recognise their own trade.
+        item = await session.get(Item, listing.item_id)
+        mine_is_seller = me.id == seller_id
+        other_id = buyer_id if mine_is_seller else seller_id
+        other = await session.get(Restaurant, other_id)
         out.append(
             {
                 "listing_id": str(listing.id),
@@ -460,7 +473,18 @@ async def my_trades(
                 "qty": str(listing.qty),
                 "unit": listing.unit,
                 "price_minor": winner.price_minor,
-                "your_role": "seller" if me.id == seller_id else "buyer",
+                "your_role": "seller" if mine_is_seller else "buyer",
+                "item": item.name if item else None,
+                # The one you are NOT. Deliberately computed from the role
+                # rather than picked out of a pair — writing it backwards once
+                # would label every trade with your own name and look fine.
+                "other_party": other.name if other else None,
+                "settled": listing.status == ListingStatus.SETTLED,
+                # Two trades of the same food, size and partner are genuinely
+                # possible — the demo makes them all day. When everything else
+                # matches, when it happened is the only thing left to tell them
+                # apart.
+                "at": listing.created_at.isoformat() if listing.created_at else None,
             }
         )
     return out

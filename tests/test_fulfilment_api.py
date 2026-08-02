@@ -324,3 +324,55 @@ async def test_a_rejected_delivery_leaves_the_listing_unsettled(client, trade):
     after = (await client.get(f"/fulfilment/{lid}", headers=trade["buyer"])).json()
     assert after["status"] == "closed"
     assert after["charge"] is None
+
+
+# ==========================================================================
+# Telling one trade from another
+# ==========================================================================
+#
+# The picker on the deliveries screen read "9.800kg · ₹2,673.44 · SHORTAGE".
+# Run two trades of similar size and there is nothing in that line to tell them
+# apart — not what the food is, not who it is with. The list has to carry
+# enough to name a trade in words.
+
+
+async def test_the_trade_list_says_what_the_food_is(client, trade):
+    r = await client.get("/fulfilment", headers=trade["seller"])
+
+    assert r.status_code == 200
+    mine = [t for t in r.json() if t["listing_id"] == trade["listing_id"]]
+    assert mine, "the seller cannot see their own trade"
+    assert mine[0]["item"] == "Paneer"
+
+
+async def test_the_counterparty_is_whoever_is_not_you(client, trade):
+    """⚠️ IT FLIPS WITH YOUR ROLE, which is exactly the kind of thing that gets
+    written backwards once and never noticed — both names are present, and
+    either one looks plausible in the label."""
+    as_seller = (await client.get("/fulfilment", headers=trade["seller"])).json()
+    as_buyer = (await client.get("/fulfilment", headers=trade["buyer"])).json()
+
+    seller_row = next(t for t in as_seller if t["listing_id"] == trade["listing_id"])
+    buyer_row = next(t for t in as_buyer if t["listing_id"] == trade["listing_id"])
+
+    assert seller_row["your_role"] == "seller"
+    assert seller_row["other_party"] == "Judge's Cafe"
+    assert buyer_row["your_role"] == "buyer"
+    assert buyer_row["other_party"] == "Seller Kitchen"
+
+
+async def test_a_finished_trade_says_so_in_the_list(client, trade):
+    """So the picker can mark the ones with nothing left to do."""
+    row = next(
+        t
+        for t in (await client.get("/fulfilment", headers=trade["seller"])).json()
+        if t["listing_id"] == trade["listing_id"]
+    )
+    assert row["settled"] is False
+
+
+async def test_the_single_trade_also_names_the_food(client, trade):
+    r = await client.get(f"/fulfilment/{trade['listing_id']}", headers=trade["buyer"])
+
+    assert r.status_code == 200
+    assert r.json()["item"] == "Paneer"

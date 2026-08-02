@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { API_URL, money } from "@/lib/api";
+import { tidyQty } from "@/lib/format";
 
 /*
   The live market, over Server-Sent Events.
@@ -50,13 +51,6 @@ const TONE: Record<string, string> = {
  * and "3.2 km away" is different for each of them — so distance is looked up
  * here, against the viewer's own kitchen, rather than baked into a broadcast.
  */
-/** 10.000 -> 10, 9.800 -> 9.8. Decimal keeps its scale over the wire. */
-function tidyQty(raw: string | null): string {
-  if (!raw) return "";
-  const n = Number(raw);
-  return Number.isFinite(n) ? String(n) : raw;
-}
-
 export type Neighbourhood = Record<
   string,
   { name: string; distance_m: number | null; in_range: boolean }

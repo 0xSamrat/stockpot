@@ -200,12 +200,21 @@ export type Trade = {
   unit: string;
   price_minor: number;
   your_role: "buyer" | "seller";
+  /** What the food is. The one word people actually recognise a trade by. */
+  item: string | null;
+  /** The kitchen at the other end — never your own name. */
+  other_party: string | null;
+  /** Nothing left to do on this one. */
+  settled: boolean;
+  /** When the auction closed. The tie-breaker when all else matches. */
+  at: string | null;
 };
 
 export type Fulfilment = {
   listing_id: string;
   status: string;
   kind: string;
+  item: string | null;
   qty: string;
   unit: string;
   currency: string;
