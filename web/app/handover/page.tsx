@@ -9,37 +9,30 @@ export const dynamic = "force-dynamic";
  * Beat 4. The trade list is fetched on the server; the interaction is a
  * client island so the API key is never shipped to the browser.
  *
- * ⚠️ YOUR OWN TRADES FIRST. THE DEMO KITCHENS ONLY IF YOU HAVE NONE.
+ * ⚠️ YOUR TRADES. ONLY YOURS. NOTHING ELSE, EVER.
  *
- * This used to fetch with `STOCKPOT_API_KEY` unconditionally, so it always
- * showed the DEMO kitchen's trades no matter who was signed in. You could then
- * drive a whole delivery between two sample cafés, charge a card, and find
- * your own earnings page empty — because the money had gone to Cafe Bravo,
- * which is not you. Nothing on either screen said so. That cost a real hour on
- * 3 Aug and it read as a broken earnings page rather than as two screens about
- * two different kitchens.
+ * This fetched with `STOCKPOT_API_KEY` unconditionally, so it showed the DEMO
+ * kitchen's trades no matter who was signed in. You could drive a whole
+ * delivery between two sample cafés, charge a card, and find your own earnings
+ * page empty — because the money had gone to Cafe Bravo, which is not you.
+ * Nothing on either screen said so.
  *
- * So: ask for the signed-in kitchen's trades first, the way /market does. If
- * it has any, those are what you see and the money lands where you expect.
- * Only when it has none does the demo console appear — and then it says
- * plainly whose trades they are and where the money goes.
+ * The first repair kept a fallback: no trades of your own, and the sample
+ * kitchens appeared with a warning. That was still wrong. A delivery screen
+ * showing somebody else's deliveries is confusing however loudly it is
+ * labelled, and the fix for having no trades is to go and win one — not to be
+ * handed a stranger's to play with. An honest empty state beats a borrowed
+ * full one.
  */
 export default async function HandoverPage() {
   const { user } = await requireKitchen();
 
   let trades: Trade[] = [];
-  let demo = false;
   let error: string | null = null;
   try {
     trades = await api<Trade[]>("/fulfilment", {
       headers: serviceHeaders(user.id),
     });
-    if (trades.length === 0) {
-      // Nothing of your own yet. Fall back to the sample kitchens so the
-      // screen can still be walked through — clearly labelled as theirs.
-      trades = await api<Trade[]>("/fulfilment");
-      demo = trades.length > 0;
-    }
   } catch (err) {
     error = err instanceof Error ? err.message : "Could not load trades.";
   }
@@ -67,7 +60,7 @@ export default async function HandoverPage() {
       {error ? (
         <p className="note note-bad mt-6">{error}</p>
       ) : (
-        <HandoverClient trades={trades} demo={demo} />
+        <HandoverClient trades={trades} />
       )}
     </div>
   );

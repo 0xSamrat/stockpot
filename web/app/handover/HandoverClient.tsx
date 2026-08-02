@@ -55,14 +55,7 @@ function plain(detail: unknown): string {
   return raw;
 }
 
-export default function HandoverClient({
-  trades,
-  demo = false,
-}: {
-  trades: Trade[];
-  /** These are the sample kitchens' trades, not yours. See handover/page.tsx. */
-  demo?: boolean;
-}) {
+export default function HandoverClient({ trades }: { trades: Trade[] }) {
   const [listingId, setListingId] = useState(trades[0]?.listing_id ?? "");
   const [state, setState] = useState<Fulfilment | null>(null);
   const [seller, setSeller] = useState("");
@@ -142,12 +135,42 @@ export default function HandoverClient({
     setProofSeller(null);
   };
 
+  /* ⚠️ AN HONEST EMPTY STATE, NOT A BORROWED FULL ONE.
+     This screen briefly showed the sample kitchens' deliveries when you had
+     none of your own. It read as yours however it was labelled, and the money
+     went to them. Nothing here belongs to anybody else now — so when there is
+     nothing, it says so, and says how to get one. */
   if (!trades.length) {
     return (
-      <p className="surface mt-6 px-6 py-10 text-center text-dim">
-        No won auctions yet. Leave the market running for a minute — the brain
-        finds something about to spoil, and a winner appears here.
-      </p>
+      <section className="surface mt-6 p-6 sm:p-9">
+        <h2 className="h2">No deliveries yet</h2>
+        <p className="mt-2 max-w-xl leading-relaxed text-dim">
+          A delivery appears here the moment you win an auction — either your
+          agent buying something you are short of, or another kitchen buying
+          what you can spare. Only your own trades are ever shown on this page.
+        </p>
+        <p className="mt-4 text-sm font-semibold">Two ways to get one:</p>
+        <ul className="mt-2 space-y-2 text-sm text-dim">
+          <li>
+            <span className="font-medium text-ink">Ask for something.</span>{" "}
+            Type what you have run out of and the other kitchens bid to supply
+            it. You end up the buyer.
+          </li>
+          <li>
+            <span className="font-medium text-ink">Leave it running.</span> Your
+            agent lists food you will not get through, and somebody buys it. You
+            end up the seller — and that is the one that pays you.
+          </li>
+        </ul>
+        <div className="mt-6 flex flex-wrap items-center gap-4">
+          <a href="/judge" className="btn btn-accent">
+            Ask the market
+          </a>
+          <a href="/market" className="a-quiet text-sm">
+            Watch the market instead
+          </a>
+        </div>
+      </section>
     );
   }
 
@@ -256,30 +279,7 @@ export default function HandoverClient({
 
   return (
     <div className="mt-6">
-      {/* ⚠️ SAY WHOSE MONEY THIS IS, BEFORE SOMEBODY GOES LOOKING FOR IT.
-          Driving a delivery between two sample cafés works exactly as it
-          should — and then the earnings page is empty, because the money went
-          to Cafe Bravo. Both screens were right and the pair of them was
-          baffling. One sentence fixes it. */}
-      {demo && (
-        <div className="note note-warn rounded-3xl p-5">
-          <p className="font-semibold">
-            These are the sample kitchens&apos; deliveries, not yours
-          </p>
-          <p className="mt-1.5 leading-relaxed text-dim">
-            You have not won a trade yet, so this is showing the demo cafés so
-            you can walk the whole thing through. It is completely real — the
-            codes, the card, the ledger — but the money goes to the café that
-            sold the food, so it will NOT appear on your earnings page. Win an
-            auction and your own delivery replaces this.
-          </p>
-          <a href="/market" className="btn btn-quiet btn-sm mt-3">
-            Go and win one
-          </a>
-        </div>
-      )}
-
-      <div className={`surface p-4 sm:p-5 ${demo ? "mt-5" : ""}`}>
+      <div className="surface p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-3">
           <label htmlFor="trade" className="eyebrow">
             Trade

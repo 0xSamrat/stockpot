@@ -646,7 +646,7 @@ If anyone ever makes this data look real — dropping the label, or recording it
 as a Square connection — the write-up's claim about what is real stops being
 true. That is the one thing this project must not do.
 
-## The deliveries screen is per-account now, with a demo fallback
+## The deliveries screen shows your trades and nothing else
 
 It used to fetch with `STOCKPOT_API_KEY` unconditionally, so it showed the DEMO
 kitchen's trades whoever was signed in. You could drive a whole delivery
@@ -655,14 +655,16 @@ between two sample cafés, charge a card, and find your own earnings page empty
 correct and the pair of them was baffling. It cost an hour on 3 Aug and read as
 a broken earnings page.
 
-It now asks for the signed-in kitchen's own trades first. Only when there are
-none does the demo console appear, and then it says whose trades they are and
-that the money will not reach your earnings.
+The first repair kept a fallback: no trades of your own, and the sample
+kitchens appeared behind a warning banner. That was still wrong, and Samrat
+said so — a delivery screen showing somebody else's deliveries is confusing
+however loudly it is labelled, and the answer to having no trades is to go and
+win one, not to be handed a stranger's to play with.
 
-**Not exercised end to end:** the fallback branch itself. Every account in the
-local database already has trades of its own, so the demo path did not trigger
-during testing. It is a `trades.length === 0` guard and it type-checks; a brand
-new signup is the case that would prove it.
+There is no fallback now. The page asks for the signed-in kitchen's trades and
+shows exactly those; with none it says so and offers the two ways to get one.
+Verified on a freshly created account that has no trades at all: no other
+kitchen's name appears anywhere on the page.
 
 ## ⚠️ A rare order-dependent test failure, not yet explained
 
