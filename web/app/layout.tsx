@@ -74,6 +74,9 @@ export default async function RootLayout({
             </span>
             <span className="text-faint">money moves only when food does</span>
             <nav className="flex flex-wrap gap-4 sm:ml-auto">
+              <Link href="/rules" className="a-quiet">
+                The rules
+              </Link>
               <Link href="/judge" className="a-quiet">
                 Judge mode
               </Link>
