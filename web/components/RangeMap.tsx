@@ -44,6 +44,13 @@ export default function RangeMap({
   acceptRadiusM: number;
   className?: string;
 }) {
+  // ⚠️ ONLY KITCHENS WE CAN ACTUALLY PLACE. One with no location has no
+  // distance, and there is nothing truthful to draw for it — it belongs in
+  // the list beside the map, not as a dot at an invented radius.
+  const plottable = neighbours.filter(
+    (n): n is Neighbour & { distance_m: number } => n.distance_m !== null,
+  );
+
   const outer = Math.max(deliverRadiusM, acceptRadiusM);
   const inner = Math.min(deliverRadiusM, acceptRadiusM);
 
@@ -58,7 +65,7 @@ export default function RangeMap({
   const radiusFor = (m: number) =>
     m >= span ? RIM : Math.max(NEAREST, (m / span) * RIM);
 
-  const beyond = neighbours.filter((n) => n.distance_m >= span).length;
+  const beyond = plottable.filter((n) => n.distance_m >= span).length;
 
   return (
     <figure className={`w-full max-w-[380px] ${className}`}>
@@ -66,7 +73,7 @@ export default function RangeMap({
         viewBox={`0 0 ${SIZE} ${SIZE}`}
         className="w-full"
         role="img"
-        aria-label={`Range chart: ${neighbours.filter((n) => n.in_range).length} of ${neighbours.length} kitchens are close enough to trade with.`}
+        aria-label={`Range chart: ${plottable.filter((n) => n.in_range).length} of ${plottable.length} kitchens are close enough to trade with.`}
       >
         {/* the rim — everything past your range sits on it */}
         <circle
@@ -110,9 +117,9 @@ export default function RangeMap({
           your range · {(outer / 1000).toFixed(0)} km
         </text>
 
-        {neighbours.map((n, i) => {
+        {plottable.map((n, i) => {
           // Evenly spaced, starting at the top. Nothing can overlap.
-          const a = (i / Math.max(neighbours.length, 1)) * Math.PI * 2 - Math.PI / 2;
+          const a = (i / Math.max(plottable.length, 1)) * Math.PI * 2 - Math.PI / 2;
           const r = radiusFor(n.distance_m);
           const x = C + Math.cos(a) * r;
           const y = C + Math.sin(a) * r;

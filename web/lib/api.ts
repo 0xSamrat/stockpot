@@ -342,7 +342,8 @@ export type KitchenLocation = {
 export type Neighbour = {
   restaurant_id: string;
   name: string;
-  distance_m: number;
+  /** Null when either side has no location. Never zero. */
+  distance_m: number | null;
   /** Both radii and the perishability cap, already applied. */
   in_range: boolean;
   reason: string;

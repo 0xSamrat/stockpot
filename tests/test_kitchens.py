@@ -782,11 +782,22 @@ async def _kitchen_at(client, db_session, name, lat=None, lng=None):
     return user
 
 
-async def test_nearby_needs_your_own_location_first(client, db_session):
+async def test_nearby_without_your_own_location_still_names_everyone(
+    client, db_session
+):
+    """⚠️ CHANGED DELIBERATELY. This used to assert an empty list when you had
+    no location of your own. That made the market screen fall back to printing
+    eight characters of a UUID instead of a kitchen name, which is the bug this
+    endpoint is now also responsible for fixing. Names always; distance when it
+    can be known."""
     user = await _kitchen_at(client, db_session, "Lost")
+    await _kitchen_at(client, db_session, "Somewhere", 12.9716, 77.5946)
+
     body = (await client.get("/kitchens/nearby", headers=svc(user))).json()
     assert body["located"] is False
-    assert body["neighbours"] == []
+    names = {n["name"] for n in body["neighbours"]}
+    assert "Somewhere" in names, "a name must be available even with no pin"
+    assert all(n["distance_m"] is None for n in body["neighbours"])
     assert "Set your own location" in body["detail"]
 
 
@@ -814,7 +825,12 @@ async def test_nearby_is_sorted_closest_first(client, db_session):
     await _kitchen_at(client, db_session, "Across Town", 12.9352, 77.6245)
 
     body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
-    distances = [n["distance_m"] for n in body["neighbours"]]
+    # Only the known ones — a null distance is "cannot say", not a number, and
+    # sorting it against integers is what broke this test when unlocated
+    # kitchens started being listed.
+    distances = [
+        n["distance_m"] for n in body["neighbours"] if n["distance_m"] is not None
+    ]
     assert distances == sorted(distances)
 
 
@@ -831,13 +847,29 @@ async def test_nearby_never_reveals_an_address(client, db_session):
         assert "lat" not in n and "lng" not in n
 
 
-async def test_a_kitchen_with_no_location_is_left_out(client, db_session):
-    """There is nothing truthful to draw for it."""
+async def test_a_kitchen_with_no_location_is_listed_with_no_distance(
+    client, db_session
+):
+    """⚠️ ALSO CHANGED. It used to be dropped entirely. It is listed now, with
+    a null distance — the map skips it because there is nothing truthful to
+    draw, but the market still needs its name."""
     me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
     await _kitchen_at(client, db_session, "Nowhere")
 
     body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
-    assert "Nowhere" not in {n["name"] for n in body["neighbours"]}
+    nowhere = next(n for n in body["neighbours"] if n["name"] == "Nowhere")
+    assert nowhere["distance_m"] is None, "unknown must never read as zero"
+    assert nowhere["in_range"] is True, "unknown lets the trade through"
+
+
+async def test_unknown_distances_sort_last(client, db_session):
+    """They are not "zero away", so they must not sort to the top."""
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    await _kitchen_at(client, db_session, "Nowhere")
+    await _kitchen_at(client, db_session, "Across Town", 12.9352, 77.6245)
+
+    body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
+    assert body["neighbours"][-1]["name"] == "Nowhere"
 
 
 async def test_you_are_not_your_own_neighbour(client, db_session):

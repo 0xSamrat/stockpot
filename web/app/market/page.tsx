@@ -1,4 +1,5 @@
-import { requireKitchen } from "@/lib/session";
+import { api, type Neighbours } from "@/lib/api";
+import { requireKitchen, serviceHeaders } from "@/lib/session";
 import MarketLive from "./MarketLive";
 
 export const metadata = { title: "The live market" };
@@ -16,7 +17,21 @@ export const dynamic = "force-dynamic";
  * /onboarding.
  */
 export default async function MarketPage() {
-  await requireKitchen();
+  const { user } = await requireKitchen();
+
+  // Names and distances for every other kitchen, looked up once here. The
+  // event feed cannot carry a distance — every browser gets the same event,
+  // and "3.2 km away" is different for each viewer.
+  const nearby = await api<Neighbours>("/kitchens/nearby", {
+    headers: serviceHeaders(user.id),
+  }).catch(() => null);
+
+  const neighbourhood = Object.fromEntries(
+    (nearby?.neighbours ?? []).map((n) => [
+      n.restaurant_id,
+      { name: n.name, distance_m: n.distance_m, in_range: n.in_range },
+    ]),
+  );
 
   return (
     <div className="wrap py-8 sm:py-10">
@@ -26,7 +41,7 @@ export default async function MarketPage() {
         <p className="mt-2 text-dim">
           Six kitchens, trading with each other. Nobody is touching this.
         </p>
-        <MarketLive />
+        <MarketLive neighbourhood={neighbourhood} />
       </div>
     </div>
   );

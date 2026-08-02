@@ -288,8 +288,11 @@ class NeighbourOut(BaseModel):
 
     restaurant_id: str
     name: str
-    distance_m: int
-    #: Both radii and the perishability cap, already applied.
+    #: None when either side has no location. NOT zero — zero would read as
+    #: "same building" on every screen that shows this.
+    distance_m: int | None
+    #: Both radii and the perishability cap, already applied. True when the
+    #: distance is unknown, matching what the exchange actually does.
     in_range: bool
     reason: str
 
@@ -312,27 +315,18 @@ async def nearby(
     Powers the range map. Kitchens with no location of their own are left out
     entirely — there is nothing truthful to draw for them.
     """
+    # ⚠️ EVERY OTHER KITCHEN, NOT JUST THE LOCATED ONES.
+    #
+    # This started out as "who is near me" and returned only kitchens with
+    # coordinates. The market screen then had no name for a bidder without
+    # one and fell back to printing eight characters of a UUID. Names are the
+    # point; distance is extra, and is simply null when it cannot be known.
     me = point_for(restaurant.lat, restaurant.lng)
-    if me is None:
-        return NeighboursOut(
-            located=False,
-            deliver_radius_m=restaurant.deliver_radius_m,
-            accept_radius_m=restaurant.accept_radius_m,
-            neighbours=[],
-            detail=(
-                "Set your own location and this fills in with everyone you "
-                "could trade with."
-            ),
-        )
 
     rows = (
         (
             await session.execute(
-                select(Restaurant).where(
-                    Restaurant.id != restaurant.id,
-                    Restaurant.lat.is_not(None),
-                    Restaurant.lng.is_not(None),
-                )
+                select(Restaurant).where(Restaurant.id != restaurant.id)
             )
         )
         .scalars()
@@ -342,8 +336,6 @@ async def nearby(
     out: list[NeighbourOut] = []
     for other in rows:
         there = point_for(other.lat, other.lng)
-        if there is None:
-            continue
         # Judged BOTH ways round, because either of us might be the one
         # driving depending on who posted the listing. In range here means
         # "we could trade at all", not "in range for one direction".
@@ -363,22 +355,26 @@ async def nearby(
             NeighbourOut(
                 restaurant_id=str(other.id),
                 name=other.name,
-                distance_m=int(metres or 0),
+                distance_m=int(metres) if metres is not None else None,
                 in_range=as_seller or as_buyer,
                 reason=why,
             )
         )
 
-    out.sort(key=lambda n: n.distance_m)
+    # Unknown distances last — they are not "zero away".
+    out.sort(key=lambda n: (n.distance_m is None, n.distance_m or 0))
     reachable = sum(1 for n in out if n.in_range)
+    located = sum(1 for n in out if n.distance_m is not None)
     return NeighboursOut(
-        located=True,
+        located=me is not None,
         deliver_radius_m=restaurant.deliver_radius_m,
         accept_radius_m=restaurant.accept_radius_m,
         neighbours=out,
         detail=(
-            f"{reachable} of {len(out)} kitchens are close enough to trade with."
-            if out
+            "Set your own location and this fills in with who you can reach."
+            if me is None
+            else f"{reachable} of {len(out)} kitchens are close enough to trade with."
+            if located
             else "No other kitchen has set a location yet."
         ),
     )

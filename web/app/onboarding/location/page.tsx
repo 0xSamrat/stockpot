@@ -81,8 +81,10 @@ export default async function LocationPage() {
                     <span
                       className={`tabular shrink-0 text-xs ${n.in_range ? "text-go" : "text-faint"}`}
                     >
-                      {(n.distance_m / 1000).toFixed(1)} km
-                      {!n.in_range && " · too far"}
+                      {n.distance_m === null
+                        ? "location not set"
+                        : `${(n.distance_m / 1000).toFixed(1)} km`}
+                      {n.distance_m !== null && !n.in_range && " · too far"}
                     </span>
                   </li>
                 ))}
