@@ -32,6 +32,7 @@ const ALLOWED: Record<string, string> = {
   // off POST /kitchens so a stale tab reloading cannot revert it.
   rename: "/kitchens/rename",
   location: "/kitchens/location",
+  nearby: "/kitchens/nearby",
 };
 
 /**
@@ -45,6 +46,7 @@ const ALLOWED: Record<string, string> = {
 const ALLOWED_GET: Record<string, string> = {
   "mandate-status": "/onboarding/mandate",
   location: "/kitchens/location",
+  nearby: "/kitchens/nearby",
 };
 
 export async function POST(

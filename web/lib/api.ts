@@ -339,6 +339,24 @@ export type KitchenLocation = {
   detail: string;
 };
 
+export type Neighbour = {
+  restaurant_id: string;
+  name: string;
+  distance_m: number;
+  /** Both radii and the perishability cap, already applied. */
+  in_range: boolean;
+  reason: string;
+};
+
+/** ⚠️ Carries NO coordinates — other kitchens see a distance, not an address. */
+export type Neighbours = {
+  located: boolean;
+  deliver_radius_m: number;
+  accept_radius_m: number;
+  neighbours: Neighbour[];
+  detail: string;
+};
+
 /** Money, in the same shape the rest of the app prints it. */
 export function money(minor: number, currency = "INR"): string {
   const symbol =

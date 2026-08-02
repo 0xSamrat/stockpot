@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 import { ArrowLeft } from "@/components/icons";
-import { api, type KitchenLocation } from "@/lib/api";
+import RangeMap from "@/components/RangeMap";
+import { api, type KitchenLocation, type Neighbours } from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
 import SetLocation from "./SetLocation";
 
@@ -32,6 +33,10 @@ export default async function LocationPage() {
     }),
   );
 
+  const nearby = await api<Neighbours>("/kitchens/nearby", {
+    headers: serviceHeaders(user.id),
+  }).catch(() => null);
+
   return (
     <div className="wrap wrap-narrow py-8 sm:py-12">
       <Link
@@ -51,6 +56,40 @@ export default async function LocationPage() {
         </p>
 
         <SetLocation current={location} />
+
+        {/* Only worth drawing once there is something true to draw. */}
+        {nearby?.located && nearby.neighbours.length > 0 && (
+          <section className="mt-9 border-t border-line pt-7">
+            <h2 className="h2">Who you can reach</h2>
+            <p className="mt-1.5 text-sm text-dim">{nearby.detail}</p>
+            <div className="mt-4 flex flex-col gap-6 lg:flex-row lg:items-start">
+              <RangeMap
+                neighbours={nearby.neighbours}
+                deliverRadiusM={nearby.deliver_radius_m}
+                acceptRadiusM={nearby.accept_radius_m}
+                className="mx-auto lg:mx-0"
+              />
+              <ul className="rows min-w-0 flex-1 text-sm">
+                {nearby.neighbours.map((n) => (
+                  <li
+                    key={n.restaurant_id}
+                    className="flex items-baseline justify-between gap-3 py-2.5 first:pt-0"
+                  >
+                    <span className={n.in_range ? "" : "text-faint"}>
+                      {n.name}
+                    </span>
+                    <span
+                      className={`tabular shrink-0 text-xs ${n.in_range ? "text-go" : "text-faint"}`}
+                    >
+                      {(n.distance_m / 1000).toFixed(1)} km
+                      {!n.in_range && " · too far"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
 
         <footer className="mt-9 border-t border-line pt-5 text-sm text-dim">
           <Link href="/rules" className="a-accent">

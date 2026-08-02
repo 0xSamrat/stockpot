@@ -33,7 +33,7 @@ from app.api.auth import (
     current_restaurant,
     service_call,
 )
-from app.brain.distance import point_for
+from app.brain.distance import point_for, within_reach
 from app.db import get_session
 from app.models import Restaurant
 from app.security.apikeys import issue_api_key
@@ -274,5 +274,111 @@ def _location_response(restaurant: Restaurant) -> LocationResponse:
             if located
             else "Without a location we cannot judge distance, so every "
             "kitchen can trade with you — however far away it is."
+        ),
+    )
+
+
+class NeighbourOut(BaseModel):
+    """Another kitchen, as far as this one is allowed to know.
+
+    ⚠️ NO COORDINATES. The location screen promises other kitchens "see a
+    distance, not an address", and this is where that promise is either kept
+    or quietly broken. Distance and a name; never lat/lng.
+    """
+
+    restaurant_id: str
+    name: str
+    distance_m: int
+    #: Both radii and the perishability cap, already applied.
+    in_range: bool
+    reason: str
+
+
+class NeighboursOut(BaseModel):
+    located: bool
+    deliver_radius_m: int
+    accept_radius_m: int
+    neighbours: list[NeighbourOut]
+    detail: str
+
+
+@router.get("/nearby", response_model=NeighboursOut)
+async def nearby(
+    restaurant: Restaurant = Depends(current_restaurant),
+    session: AsyncSession = Depends(get_session),
+) -> NeighboursOut:
+    """Every other kitchen that has a location, and how far away it is.
+
+    Powers the range map. Kitchens with no location of their own are left out
+    entirely — there is nothing truthful to draw for them.
+    """
+    me = point_for(restaurant.lat, restaurant.lng)
+    if me is None:
+        return NeighboursOut(
+            located=False,
+            deliver_radius_m=restaurant.deliver_radius_m,
+            accept_radius_m=restaurant.accept_radius_m,
+            neighbours=[],
+            detail=(
+                "Set your own location and this fills in with everyone you "
+                "could trade with."
+            ),
+        )
+
+    rows = (
+        (
+            await session.execute(
+                select(Restaurant).where(
+                    Restaurant.id != restaurant.id,
+                    Restaurant.lat.is_not(None),
+                    Restaurant.lng.is_not(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    out: list[NeighbourOut] = []
+    for other in rows:
+        there = point_for(other.lat, other.lng)
+        if there is None:
+            continue
+        # Judged BOTH ways round, because either of us might be the one
+        # driving depending on who posted the listing. In range here means
+        # "we could trade at all", not "in range for one direction".
+        as_seller, metres, why = within_reach(
+            seller=me,
+            buyer=there,
+            seller_deliver_radius_m=restaurant.deliver_radius_m,
+            buyer_accept_radius_m=other.accept_radius_m,
+        )
+        as_buyer, _, _ = within_reach(
+            seller=there,
+            buyer=me,
+            seller_deliver_radius_m=other.deliver_radius_m,
+            buyer_accept_radius_m=restaurant.accept_radius_m,
+        )
+        out.append(
+            NeighbourOut(
+                restaurant_id=str(other.id),
+                name=other.name,
+                distance_m=int(metres or 0),
+                in_range=as_seller or as_buyer,
+                reason=why,
+            )
+        )
+
+    out.sort(key=lambda n: n.distance_m)
+    reachable = sum(1 for n in out if n.in_range)
+    return NeighboursOut(
+        located=True,
+        deliver_radius_m=restaurant.deliver_radius_m,
+        accept_radius_m=restaurant.accept_radius_m,
+        neighbours=out,
+        detail=(
+            f"{reachable} of {len(out)} kitchens are close enough to trade with."
+            if out
+            else "No other kitchen has set a location yet."
         ),
     )

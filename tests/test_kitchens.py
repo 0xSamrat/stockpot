@@ -759,3 +759,92 @@ async def test_a_stranger_cannot_move_someone_elses_kitchen(client):
 async def test_setting_a_location_signed_out_is_refused(client):
     res = await client.post("/kitchens/location", json={"lat": 1, "lng": 1})
     assert res.status_code == 401
+
+
+# ==========================================================================
+# Who is near enough to trade with
+# ==========================================================================
+
+
+async def _kitchen_at(client, db_session, name, lat=None, lng=None):
+    from app.models import Restaurant
+
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": name}, headers=svc(user))
+    if lat is not None:
+        row = (
+            await db_session.execute(
+                select(Restaurant).where(Restaurant.auth_user_id == user)
+            )
+        ).scalar_one()
+        row.lat, row.lng = lat, lng
+        await db_session.flush()
+    return user
+
+
+async def test_nearby_needs_your_own_location_first(client, db_session):
+    user = await _kitchen_at(client, db_session, "Lost")
+    body = (await client.get("/kitchens/nearby", headers=svc(user))).json()
+    assert body["located"] is False
+    assert body["neighbours"] == []
+    assert "Set your own location" in body["detail"]
+
+
+async def test_nearby_reports_distance_and_range(client, db_session):
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    await _kitchen_at(client, db_session, "Across Town", 12.9352, 77.6245)
+    await _kitchen_at(client, db_session, "Far Away", 12.2958, 76.6394)
+
+    body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
+    assert body["located"] is True
+    by_name = {n["name"]: n for n in body["neighbours"]}
+
+    close = by_name["Across Town"]
+    assert 5_000 < close["distance_m"] < 5_400
+    assert close["in_range"] is False, "default radius is 5km, this is 5.2km"
+
+    far = by_name["Far Away"]
+    assert far["distance_m"] > 100_000
+    assert far["in_range"] is False
+
+
+async def test_nearby_is_sorted_closest_first(client, db_session):
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    await _kitchen_at(client, db_session, "Far Away", 12.2958, 76.6394)
+    await _kitchen_at(client, db_session, "Across Town", 12.9352, 77.6245)
+
+    body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
+    distances = [n["distance_m"] for n in body["neighbours"]]
+    assert distances == sorted(distances)
+
+
+async def test_nearby_never_reveals_an_address(client, db_session):
+    """⚠️ THE PRIVACY PROMISE. The location screen tells an owner that other
+    kitchens see a distance, not an address. This is where that is kept."""
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    await _kitchen_at(client, db_session, "Across Town", 12.9352, 77.6245)
+
+    res = await client.get("/kitchens/nearby", headers=svc(me))
+    assert "12.9352" not in res.text, "a neighbour's latitude leaked"
+    assert "77.6245" not in res.text, "a neighbour's longitude leaked"
+    for n in res.json()["neighbours"]:
+        assert "lat" not in n and "lng" not in n
+
+
+async def test_a_kitchen_with_no_location_is_left_out(client, db_session):
+    """There is nothing truthful to draw for it."""
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    await _kitchen_at(client, db_session, "Nowhere")
+
+    body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
+    assert "Nowhere" not in {n["name"] for n in body["neighbours"]}
+
+
+async def test_you_are_not_your_own_neighbour(client, db_session):
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
+    assert "Mine" not in {n["name"] for n in body["neighbours"]}
+
+
+async def test_nearby_signed_out_is_refused(client):
+    assert (await client.get("/kitchens/nearby")).status_code == 401
