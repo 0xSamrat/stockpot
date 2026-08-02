@@ -127,139 +127,6 @@ export default async function EarningsPage() {
      page rather than like a bank statement. */
   const tradeFor = new Map(trades.map((t) => [t.listing_id, t]));
 
-  if (!soldSomething) {
-    return (
-      <div className="wrap wrap-narrow py-8 sm:py-12">
-        <p className="eyebrow">{kitchen.name}</p>
-        <h1 className="h1 mt-1">Your earnings</h1>
-        <p className="lede mt-2 max-w-xl">
-          {purchases.length > 0
-            ? "You have bought, but not sold. Money lands here when a delivery you SOLD is confirmed — here is how."
-            : "You have not been paid anything yet. Here is exactly how it will arrive."}
-        </p>
-
-        <ol className="mt-7 grid gap-3">
-          {[
-            {
-              title: "Sell something",
-              body: "Your agent offers food you will not get through, or bids for what you are short of. It only spends within the limit you set.",
-              href: "/market",
-              cta: "See the market",
-            },
-            {
-              title: "Hand it over",
-              body: "You deliver, and the buyer says what actually turned up. Nothing is charged until they do.",
-              href: "/handover",
-              cta: "See deliveries",
-            },
-            {
-              title: `The money lands here, less our ${balance.fee_percent}`,
-              body: "Their card is charged for what they accepted. Your share shows up on this page, ready to send to your bank.",
-              href: null,
-              cta: null,
-            },
-          ].map((step, i) => (
-            <li key={step.title} className="surface flex gap-4 p-5">
-              <span className="bg-accent text-on-accent flex h-7 w-7 flex-none items-center justify-center rounded-full text-sm font-semibold">
-                {i + 1}
-              </span>
-              <div className="min-w-0">
-                <p className="font-semibold">{step.title}</p>
-                <p className="mt-1 text-sm leading-relaxed text-dim">
-                  {step.body}
-                </p>
-                {step.href && (
-                  <Link
-                    href={step.href}
-                    className="a-quiet mt-2 inline-block text-sm"
-                  >
-                    {step.cta} →
-                  </Link>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
-
-        <div className="mt-4">
-          <MoneyFlow
-            earnedMinor={balance.earned_minor}
-            feesMinor={balance.fees_minor}
-            netMinor={balance.earned_minor - balance.fees_minor}
-            feePercent={balance.fee_percent}
-            currency={currency}
-          />
-        </div>
-
-        {/* The one thing they can usefully do today — and it is not urgent,
-            so it does not shout. Buying needs no bank details at all. */}
-        <section className="surface mt-4 p-5">
-          <h2 className="h2">Where should we send it?</h2>
-          {account?.configured ? (
-            <>
-              <p className="mt-2 flex items-center gap-2 font-semibold">
-                <Store className="h-4 w-4 text-faint" />
-                <span className="tabular">{account.masked}</span>
-              </p>
-              <p className="mt-1 text-sm text-dim">
-                Ready. Your first sale will have somewhere to go.
-              </p>
-              <Link
-                href="/onboarding/payout"
-                className="btn btn-ghost btn-sm mt-4"
-              >
-                Change
-              </Link>
-            </>
-          ) : (
-            <>
-              <p className="mt-2 text-sm leading-relaxed text-dim">
-                Add your bank details whenever you like — there is no rush, and
-                buying needs none of this. Your earnings wait for you either
-                way.
-              </p>
-              <Link
-                href="/onboarding/payout"
-                className="btn btn-accent btn-sm mt-4"
-              >
-                Add your bank details
-              </Link>
-            </>
-          )}
-        </section>
-
-        {/* What they HAVE done, after the explanation rather than instead of
-            it. Money out, on a page about money in — so it says which. */}
-        {purchases.length > 0 && (
-          <section className="surface mt-4 overflow-hidden">
-            <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-4">
-              <h2 className="h2">What you have bought</h2>
-              <span className="text-xs text-faint">money out, not in</span>
-            </div>
-            <ul className="rows">
-              {purchases.map((line) => (
-                <li key={line.id} className="px-5 py-3.5">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-sm font-medium">Bought</span>
-                    <span className="tabular shrink-0 text-sm font-semibold">
-                      −{money(line.amount_minor, line.currency)}
-                    </span>
-                  </div>
-                  {line.memo && (
-                    <p className="mt-0.5 text-xs text-dim">{line.memo}</p>
-                  )}
-                  <p className="mt-0.5 text-xs text-faint">
-                    {new Date(line.at).toLocaleString()}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
-    );
-  }
-
   return (
     <div className="wrap py-8 sm:py-12">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -325,6 +192,68 @@ export default async function EarningsPage() {
           &ldquo;behind&rdquo; is not a loss.
         </p>
       </section>
+
+      {/* ⚠️ ONE PAGE, NOT TWO.
+          This used to be a separate early return for anyone who had never
+          sold — a whole second version of the screen. Every improvement went
+          into the other branch and none of it reached them, which is exactly
+          the person who most needs to be told how any of this works. It is a
+          section now, so it cannot drift out of step again. */}
+      {!soldSomething && (
+        <section className="mt-7">
+          <h2 className="h2">
+            {purchases.length > 0
+              ? "You have bought, but not sold yet"
+              : "Nothing has been paid to you yet"}
+          </h2>
+          <p className="mt-1.5 max-w-2xl text-dim">
+            Money lands here when a delivery you <strong>sold</strong> is
+            confirmed. Here is how that happens.
+          </p>
+          <ol className="mt-4 grid gap-3">
+            {[
+              {
+                title: "Sell something",
+                body: "Your agent offers food you will not get through, or bids for what you are short of. It only spends within the limit you set.",
+                href: "/market",
+                cta: "See the market",
+              },
+              {
+                title: "Hand it over",
+                body: "You deliver, and the buyer says what actually turned up. Nothing is charged until they do.",
+                href: "/handover",
+                cta: "See deliveries",
+              },
+              {
+                title: `The money lands here, less our ${balance.fee_percent}`,
+                body: "Their card is charged for what they accepted. Your share shows up on this page, ready to send to your bank.",
+                href: null,
+                cta: null,
+              },
+            ].map((step, i) => (
+              <li key={step.title} className="surface flex gap-4 p-5">
+                <span className="bg-accent text-on-accent flex h-7 w-7 flex-none items-center justify-center rounded-full text-sm font-semibold">
+                  {i + 1}
+                </span>
+                <div className="min-w-0">
+                  <p className="font-semibold">{step.title}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-dim">
+                    {step.body}
+                  </p>
+                  {step.href && (
+                    <Link
+                      href={step.href}
+                      className="a-quiet mt-2 inline-block text-sm"
+                    >
+                      {step.cta} →
+                    </Link>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       {/* Where that money physically is. */}
       <p className="eyebrow mt-7">Getting it to your bank</p>
