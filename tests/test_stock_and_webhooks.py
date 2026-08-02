@@ -323,3 +323,77 @@ async def test_a_body_that_is_not_json_is_refused(client):
         headers={"Content-Type": "application/json"},
     )
     assert r.status_code == 400
+
+
+# ==========================================================================
+# The counting screen has to list things to count
+# ==========================================================================
+
+
+class TestItListsIngredientsNotJustCountedOnes:
+    """⚠️ THE BUG SAMRAT FOUND ON 2 AUG.
+
+    Connect a real Square till and the waste screen said "₹468.09 went in the
+    bin over the last 2 days" — while the very next step said "nothing to
+    count yet, no sales have come through your till yet". Both cannot be true.
+
+    GET /stock returned only ingredients with a `stock_snapshots` row, and
+    Square NEVER supplies ingredient stock — that is the whole reason
+    POST /stock/count exists. So a real signup got an empty list and a message
+    blaming missing sales they had actually made.
+
+    Sample sales hid it completely: the fake POS DOES supply stock, so only
+    people connecting a real till ever saw it.
+    """
+
+    async def test_an_uncounted_ingredient_still_gets_a_row(self, client, kitchen):
+        """The fixture kitchen cooks with three things and has counted none."""
+        stock = (await client.get("/stock", headers=kitchen["headers"])).json()["stock"]
+        assert {s["sku"] for s in stock} == {"paneer", "chicken", "cream"}
+        assert all(s["counted"] is False for s in stock)
+        assert all(s["qty"] == "0" for s in stock)
+
+    async def test_it_carries_the_real_name_and_unit(self, client, kitchen):
+        stock = (await client.get("/stock", headers=kitchen["headers"])).json()["stock"]
+        cream = next(s for s in stock if s["sku"] == "cream")
+        assert cream["name"] == "Cream"
+        assert cream["unit"] == "l", "the unit must survive from the item"
+
+    async def test_counting_one_does_not_hide_the_others(self, client, kitchen):
+        await client.post(
+            "/stock/count",
+            headers=kitchen["headers"],
+            json={"counts": [{"sku": "paneer", "qty": "9"}]},
+        )
+        stock = (await client.get("/stock", headers=kitchen["headers"])).json()["stock"]
+        by_sku = {s["sku"]: s for s in stock}
+        assert len(by_sku) == 3, "the two uncounted ingredients vanished"
+        assert by_sku["paneer"]["counted"] is True
+        assert by_sku["paneer"]["qty"] == "9.000"
+        assert by_sku["chicken"]["counted"] is False
+
+    async def test_a_kitchen_with_no_ingredients_really_is_empty(
+        self, client, db_session
+    ):
+        """The empty state must still exist — it just has to be TRUE. A kitchen
+        that has genuinely sold nothing has nothing to count."""
+        from app.security.apikeys import issue_api_key
+
+        blank = Restaurant(name="Never Sold Anything")
+        db_session.add(blank)
+        await db_session.flush()
+        key = await issue_api_key(db_session, restaurant_id=blank.id)
+        await db_session.flush()
+
+        stock = (await client.get("/stock", headers={"X-API-Key": key})).json()["stock"]
+        assert stock == []
+
+    async def test_the_brain_still_sees_only_real_stock(self, db_session, kitchen):
+        """⚠️ Padding a counting screen is helpful. Padding what the BRAIN sees
+        would invent stock that is not there and let an agent sell it."""
+        from app.brain import store as brain_store
+
+        positions = await brain_store.current_stock(
+            db_session, kitchen["restaurant"].id
+        )
+        assert positions == [], "the brain must not see uncounted ingredients"
