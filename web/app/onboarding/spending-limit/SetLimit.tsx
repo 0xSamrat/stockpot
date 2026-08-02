@@ -65,23 +65,23 @@ export default function SetLimit({ currentMinor }: { currentMinor: number }) {
             key={minor}
             onClick={() => save(minor)}
             disabled={busy}
-            className={
+            className={`chip tabular ${
               minor === currentMinor
-                ? "rounded border border-link bg-panel px-3 py-1.5 text-sm disabled:opacity-40"
-                : "rounded border border-line px-3 py-1.5 text-sm disabled:opacity-40"
-            }
+                ? "border-accent text-accent"
+                : ""
+            }`}
           >
             ₹{(minor / 100).toLocaleString()}
           </button>
         ))}
       </div>
 
-      <div className="mt-5 flex items-end gap-3">
+      <div className="mt-6 flex flex-wrap items-end gap-3">
         <div>
-          <label htmlFor="limit" className="block text-sm text-dim">
+          <label htmlFor="limit" className="label">
             Or set your own
           </label>
-          <div className="mt-1 flex items-center gap-2">
+          <div className="mt-1.5 flex items-center gap-2">
             <span className="text-dim">₹</span>
             <input
               id="limit"
@@ -91,33 +91,21 @@ export default function SetLimit({ currentMinor }: { currentMinor: number }) {
               inputMode="decimal"
               value={rupees}
               onChange={(e) => setRupees(e.target.value)}
-              className="w-36 rounded border border-line bg-bg px-3 py-1.5 text-right font-mono text-sm"
+              className="field field-sm tabular w-36 text-right"
             />
           </div>
         </div>
-        <button
-          onClick={saveTyped}
-          disabled={busy}
-          className="rounded bg-link px-4 py-2 text-sm font-medium text-bg disabled:opacity-40"
-        >
+        <button onClick={saveTyped} disabled={busy} className="btn btn-accent btn-sm">
           {busy ? "Saving…" : "Save"}
         </button>
       </div>
 
-      <p className="mt-4 text-sm text-dim">
+      <p className="mt-4 text-sm text-faint">
         Set it to ₹0 and every single trade will ask you first.
       </p>
 
-      {saved && (
-        <p className="mt-4 rounded border border-go/40 bg-go/10 px-4 py-3 text-sm text-go">
-          {saved}
-        </p>
-      )}
-      {error && (
-        <p className="mt-4 rounded border border-stop/40 bg-stop/10 px-4 py-3 text-sm text-stop">
-          {error}
-        </p>
-      )}
+      {saved && <p className="note note-ok mt-4">{saved}</p>}
+      {error && <p className="note note-bad mt-4">{error}</p>}
     </div>
   );
 }

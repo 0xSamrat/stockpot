@@ -4,7 +4,7 @@ import StepFrame from "../StepFrame";
 import type { Status } from "../payment/AuthoriseCard";
 import GoLive from "./GoLive";
 
-export const metadata = { title: "Stockpot — start trading" };
+export const metadata = { title: "Start trading" };
 export const dynamic = "force-dynamic";
 
 /*

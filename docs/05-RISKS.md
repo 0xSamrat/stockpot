@@ -44,7 +44,7 @@ Do not architect settlement around it.
 
 | # | Question | Answer | Source |
 |---|---|---|---|
-| R1 | Can sellers receive Prava payouts, or do we settle centrally? | **CENTRAL SETTLEMENT ONLY.** "Prava isn't P2P." A token can only be consumed by a merchant with a card checkout. A restaurant is not that. Money goes buyer → Stockpot; the seller's cut is recorded as a payable in `ledger_entries`. | Prava Discord, 29 Jul |
+| R1 | Can sellers receive Prava payouts, or do we settle centrally? | **CENTRAL SETTLEMENT ONLY — PROBED FOR REAL 2 Aug, no longer hearsay.** Discord said "Prava isn't P2P" on 29 Jul; that is the class of source R8 caught being wrong, so we called the API ourselves with the working sandbox key. **Every outbound-money route does not exist:** `payouts`, `transfers`, `disbursements`, `payments`, `beneficiaries`, `recipients`, `refunds`, `settlements`, `splits`, `subaccounts`, `withdrawals`, `bank-accounts`, `balance(s)`, `connected-accounts` — all return `404 "Route not found"`, **the identical shape as a deliberately nonsensical control path**, on a key that returns `200` on `/v1/mandates` in the same run. Two routes answered `401` rather than `404`, so they exist but are shut to us: `/v1/cards` (needs a customer session token) and `/v1/merchants` (needs an admin API key we do not have). Neither is a payout — `merchants` is how you would make each seller its own card-checkout merchant, which is the v2 story and needs per-restaurant KYC. Money goes buyer → Stockpot; the seller's cut is recorded as a payable in `ledger_entries` and paid out on our own rail. | Live probe, 2 Aug (`scripts/probe-prava-payouts.py`) + Prava Discord, 29 Jul |
 | R2 | Can a mandate be created, then charged later at a lower amount? | **YES.** "you can authorize a maximum limit and charge a lesser amount against it." Authorise ₹1,400, capture ₹1,120. Partial accept is safe. | Prava Discord, 29 Jul |
 | R4 | What currency? | **Keep `CURRENCY=INR`, and it does not clash.** Prava supports 47+ currencies including INR. Square's sandbox account is `country: US, currency: USD` (verified live, 30 Jul) — but that is harmless, because **we never read money out of Square.** Square supplies dish SKUs, quantities sold and stock levels; prices come from our own `reference_prices` table and the money moves through Prava. ⚠️ Do not start reading Square Catalog *prices* — that is the one thing that would import USD into an INR system. | Live `GET /v2/locations`, Prava faqs |
 | R5 | Is the cap enforced by the network or only by our code? | **BY THE NETWORK.** The credential is "cryptographically constrained to that maximum limit." An over-cap charge returns `THRESHOLD_EXCEEDED` with `status: failed`. **But only if the mandate exists before the charge** — so it must be created at listing time, capped at the walk-away price, not after a bid wins. Spec updated. | Prava Discord + `mandate-charge` |
@@ -218,6 +218,21 @@ Do not architect settlement around it.
   runs on UPI and credit, not cards. The marketplace settlement model is
   what makes cards legitimate here — be ready to explain that, because
   an Indian judge will spot it instantly.
+- **Seller payouts are sent by a human, and the app says so.** Prava has no
+  outbound money endpoint at all (R1, probed 2 Aug), so a person makes each
+  bank transfer and records its reference. The app never claims otherwise: a
+  payout sits at "on its way" until someone types in a real bank reference,
+  and `ManualPayoutRail` is physically incapable of returning "paid". The
+  interface behind it means a vendor that CAN push money to a bank is one new
+  class, not a rewrite. Do not describe payouts as automatic on stage.
+- **We do not verify a seller's bank account.** Nothing we have could. The
+  screen asks the owner to read the last four digits back instead of showing a
+  "verified" tick we have not earned.
+- **`/admin/payouts` is open to any signed-in user.** A single-operator
+  shortcut for a 48-hour build. The control that actually matters is real and
+  tested: a kitchen cannot mark ITS OWN payout paid through the normal app
+  path, because that needs the service key it does not hold. Proper operator
+  accounts are the v2 job.
 
 ## 🔴 CONTINGENCY IF THE PASSKEY NEVER WORKS (R3)
 

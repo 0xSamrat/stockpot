@@ -178,6 +178,31 @@ class Settings(BaseSettings):
     prava_base_url: str | None = None
     prava_merchant_id: str | None = None
 
+    # --- Seller payouts ---
+    # What Stockpot keeps from each trade, in BASIS POINTS. 280 = 2.8%.
+    #
+    # ⚠️ BASIS POINTS, NOT A PERCENTAGE FLOAT. 2.8 cannot be represented
+    # exactly in binary floating point, and money never touches a float in
+    # this codebase. 280 bps of ₹1,000 is 100000 * 280 // 10000 = 2800 paise,
+    # computed entirely in integers.
+    #
+    # The fee comes off the SELLER, never added onto the buyer: the buyer pays
+    # the price that won the auction and not a paisa more.
+    platform_fee_bps: int = 280
+    # --- How far a kitchen will travel ---
+    # Two numbers, not one: how far I will DRIVE to deliver, and how far I
+    # will ACCEPT a delivery from. A trade needs both sides happy. One shared
+    # figure would force the corner shop and the caterer with a lorry to have
+    # the same opinion. Metres, because `radius_m` on `restaurants` is metres.
+    default_deliver_radius_m: int = 5_000
+    default_accept_radius_m: int = 5_000
+    # Which rail sends money to sellers.
+    #   manual — a person makes the bank transfer and records the reference.
+    #            The only honest option: Prava has no outbound endpoint at all
+    #            (R1, probed 2 Aug via scripts/probe-prava-payouts.py).
+    #   fake   — tests only. Completes instantly.
+    payout_rail: Literal["manual", "fake"] = "manual"
+
     # --- Linq (P8) ---
     linq_api_key: str | None = None
     # Returned ONCE when the webhook subscription is created and never
@@ -227,6 +252,19 @@ class Settings(BaseSettings):
     # --- LangSmith (P5-04) ---
     langsmith_api_key: str | None = None
     langsmith_project: str = "stockpot"
+
+    @field_validator("platform_fee_bps")
+    @classmethod
+    def _fee_is_sane(cls, v: int) -> int:
+        # A fee over 100% would pay the seller a negative amount, and a
+        # negative fee would pay them more than the buyer paid. Both are
+        # arithmetic that should never reach the ledger.
+        if not 0 <= v <= 10_000:
+            raise ValueError(
+                "PLATFORM_FEE_BPS is in basis points and must be 0–10000 "
+                f"(0%–100%). Got {v}. For 2.8% use 280."
+            )
+        return v
 
     @field_validator("currency")
     @classmethod

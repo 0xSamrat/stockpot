@@ -1,11 +1,12 @@
 import Link from "next/link";
 
+import { ArrowLeft } from "@/components/icons";
 import { api } from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
 import AuthoriseCard, { type Status } from "./AuthoriseCard";
 import PaymentEmail from "./PaymentEmail";
 
-export const metadata = { title: "Stockpot — paying for what you buy" };
+export const metadata = { title: "Paying for what you buy" };
 export const dynamic = "force-dynamic";
 
 /*
@@ -34,27 +35,31 @@ export default async function PaymentPage() {
   );
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12">
-      <Link href="/onboarding" className="text-sm text-link underline">
-        ← Back to setup
+    <div className="wrap wrap-narrow py-8 sm:py-12">
+      <Link href="/onboarding" className="a-quiet inline-flex items-center gap-1.5 text-sm">
+        <ArrowLeft className="h-3.5 w-3.5" />
+        Back to setup
       </Link>
-      <h1 className="mt-4 text-3xl font-bold">Paying for what you buy</h1>
-      <p className="mt-2 text-dim">
-        You only ever pay for food that actually turned up, and only after it
-        does.
-      </p>
-      <p className="mt-2 text-sm text-dim">
-        All of this is optional. A kitchen that only sells spare food never
-        needs a card — the money comes to you.
-      </p>
 
-      <PaymentEmail current={email} />
-      <AuthoriseCard
-        initial={mandate}
-        limitMinor={state.auto_threshold_minor}
-        currency={state.currency}
-        hasEmail={Boolean(email)}
-      />
+      <div className="surface mt-4 p-6 sm:p-9">
+        <h1 className="h1">Paying for what you buy</h1>
+        <p className="lede mt-2">
+          You only ever pay for food that actually turned up, and only after it
+          does.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-faint">
+          All of this is optional. A kitchen that only sells spare food never
+          needs a card — the money comes to you.
+        </p>
+
+        <PaymentEmail current={email} />
+        <AuthoriseCard
+          initial={mandate}
+          limitMinor={state.auto_threshold_minor}
+          currency={state.currency}
+          hasEmail={Boolean(email)}
+        />
+      </div>
     </div>
   );
 }

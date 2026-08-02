@@ -19,6 +19,7 @@ real trading.
 
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
@@ -165,3 +166,86 @@ async def give_starter_history(
         "items": len(STOCKED),
         "days_of_history": HISTORY_DAYS,
     }
+
+
+async def suggest_counts(
+    session: AsyncSession,
+    restaurant_id,
+    *,
+    today: date | None = None,
+) -> list[dict]:
+    """Plausible quantities for a fridge nobody has walked into yet.
+
+    ⚠️ THIS WRITES NOTHING. It hands numbers back for a person to look at and
+    accept. Saving them here would tick "count what is on your shelf" on the
+    owner's behalf, which is precisely the bug `StockSnapshot.source` exists to
+    record — and it would put stock the agent trusts behind a button nobody
+    read.
+
+    ⚠️ THE NUMBERS COME FROM THAT KITCHEN'S OWN SALES, not a fixed table. A
+    kitchen selling 40 curries a day gets a bigger fridge than one selling
+    four, so a Square account with real orders behind it produces quantities
+    that match what it actually sells.
+
+    ⚠️ DAYS OF COVER ARE DELIBERATELY UNEVEN. Give every ingredient the same
+    three days and every kitchen looks identical, no signal ever fires, and
+    the market is silent — the exact failure `qty_for` in
+    `scripts/square-ring-up-sales.py` was written to avoid. Some items land
+    with more cover than shelf life (a SURPLUS: it will spoil before it is
+    used) and some with less than the reorder wait (a SHORTAGE). That is what
+    makes a market on the first run.
+
+    Deterministic in (restaurant, sku), never random, so the same kitchen gets
+    the same suggestion after a restart.
+    """
+    today = today or datetime.now(UTC).date()
+    rates = await brain_store.usage_rates(session, restaurant_id, today=today)
+    items = (
+        (
+            await session.execute(
+                select(Item)
+                .where(Item.restaurant_id == restaurant_id)
+                .order_by(Item.name)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    out: list[dict] = []
+    for item in items:
+        usage = rates.get(item.id, D("0"))
+        shelf = int(item.shelf_life_days or 6)
+        lead = int(item.reorder_lead_time_days or 3)
+
+        # 0, 1 or 2 — a third of the shelf short, a third comfortable, a third
+        # holding more than it can get through.
+        bucket = (
+            int.from_bytes(
+                hashlib.sha256(f"{restaurant_id}|{item.sku}".encode()).digest()[:2],
+                "big",
+            )
+            % 3
+        )
+        if bucket == 0:
+            days = max(D("0.5"), D(lead) - D("1.5"))  # short: will need buying
+        elif bucket == 1:
+            days = D(max(1, min(shelf - 1, lead + 1)))  # comfortable
+        else:
+            days = D(shelf + 2)  # more than it can use: will spoil
+
+        # No sales for this ingredient yet, so there is no usage to scale from.
+        # A day's worth of nothing is nothing; suggest a token amount instead
+        # of a zero that reads as "we checked and it is empty".
+        qty = (usage * days) if usage > 0 else D("2")
+        out.append(
+            {
+                "sku": item.sku,
+                "name": item.name,
+                "unit": item.unit,
+                "qty": str(qty.quantize(D("0.001"))),
+                "days_of_cover": str(days.quantize(D("0.1"))),
+                "from_your_sales": usage > 0,
+            }
+        )
+    return out

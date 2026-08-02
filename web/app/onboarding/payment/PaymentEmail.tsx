@@ -49,9 +49,9 @@ export default function PaymentEmail({ current }: { current: string | null }) {
   }
 
   return (
-    <div className="mt-8">
-      <div className="rounded-lg border border-line bg-panel p-5">
-        <label htmlFor="email" className="block text-sm font-medium">
+    <div className="mt-6">
+      <div className="surface-sunk rounded-3xl p-5 sm:p-6">
+        <label htmlFor="email" className="block font-semibold">
           Email your card is under
         </label>
         <p className="mt-1 text-sm text-dim">
@@ -67,31 +67,31 @@ export default function PaymentEmail({ current }: { current: string | null }) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@yourrestaurant.com"
-            className="min-w-64 flex-1 rounded border border-line bg-bg px-3 py-2 text-sm"
+            className="field min-w-56 flex-1"
           />
           <button
             onClick={save}
             disabled={busy || email.trim() === ""}
-            className="rounded bg-link px-4 py-2 text-sm font-medium text-bg disabled:opacity-40"
+            className="btn btn-accent btn-sm"
           >
             {busy ? "Saving…" : "Save"}
           </button>
         </div>
       </div>
 
-      <div className="mt-5 rounded-lg border border-line bg-panel/50 p-5">
-        <p className="font-medium">What we are not doing</p>
-        <ul className="mt-2 space-y-1.5 text-sm text-dim">
+      <div className="surface-sunk mt-4 rounded-3xl p-5 sm:p-6">
+        <p className="font-semibold">What we are not doing</p>
+        <ul className="mt-2 space-y-2 text-sm text-dim">
           <li>
-            • <span className="text-ink">No card number is stored here.</span>{" "}
+            <span className="font-medium text-ink">No card number is stored here.</span>{" "}
             Not by us, not now, not ever. Your card lives with Prava.
           </li>
           <li>
-            • <span className="text-ink">Nothing is charged in advance.</span>{" "}
+            <span className="font-medium text-ink">Nothing is charged in advance.</span>{" "}
             An authorisation is only opened once you have actually won a trade.
           </li>
           <li>
-            • <span className="text-ink">
+            <span className="font-medium text-ink">
               Money moves only after the food arrives
             </span>{" "}
             and you have accepted it. If half the order turns up, you are
@@ -100,16 +100,8 @@ export default function PaymentEmail({ current }: { current: string | null }) {
         </ul>
       </div>
 
-      {saved && (
-        <p className="mt-4 rounded border border-go/40 bg-go/10 px-4 py-3 text-sm text-go">
-          {saved}
-        </p>
-      )}
-      {error && (
-        <p className="mt-4 rounded border border-stop/40 bg-stop/10 px-4 py-3 text-sm text-stop">
-          {error}
-        </p>
-      )}
+      {saved && <p className="note note-ok mt-4">{saved}</p>}
+      {error && <p className="note note-bad mt-4">{error}</p>}
     </div>
   );
 }

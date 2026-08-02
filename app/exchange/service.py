@@ -20,6 +20,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.brain.distance import point_for, within_reach
 from app.bus import EventType, publish
 from app.bus.events import BidPlaced, ListingClosed, ListingPublished
 from app.exchange import timers
@@ -192,11 +193,22 @@ async def place_bid(
         qty=qty,
         created_at=now,
     )
+    # ⚠️ DISTANCE IS WORKED OUT HERE, NOT IN validate_bid.
+    #
+    # That function is pure and total by design — views in, verdict out, no
+    # database, never raises. Distance needs both restaurants' coordinates, so
+    # the lookup belongs on this side of the line and only the answer crosses.
+    in_range, range_note = await _delivery_reach(
+        session, listing=listing, bidder_id=restaurant_id
+    )
+
     verdict = validate_bid(
         _to_listing_view(listing),
         candidate,
         now=now,
         existing_live_bid=_to_bid_view(existing) if existing else None,
+        within_delivery_range=in_range,
+        range_note=range_note,
     )
     if not verdict.ok:
         assert verdict.rejection is not None
@@ -422,3 +434,43 @@ async def close_due_listings(
             # this batch still need to close.
             log.exception("scheduler.close_failed", listing_id=listing_id)
     return closed
+
+
+async def _delivery_reach(
+    session: AsyncSession,
+    *,
+    listing: Listing,
+    bidder_id: uuid.UUID,
+) -> tuple[bool, str]:
+    """Can these two actually get the food from one to the other?
+
+    ⚠️ WHICH SIDE IS WHICH DEPENDS ON THE AUCTION. Getting it backwards would
+    apply the wrong kitchen's radius and nobody would ever notice:
+
+        SURPLUS    the poster is SELLING, so the bidder is the BUYER
+        SHORTAGE   the poster is BUYING,  so the bidder is the SELLER
+
+    An unknown location lets the bid through and says so — every kitchen had
+    an empty location the day this shipped, and refusing would have emptied
+    the market.
+    """
+    poster = await session.get(Restaurant, listing.restaurant_id)
+    bidder = await session.get(Restaurant, bidder_id)
+    if poster is None or bidder is None:
+        return True, ""
+
+    if ListingKind(listing.kind) is ListingKind.SURPLUS:
+        seller, buyer = poster, bidder
+    else:
+        seller, buyer = bidder, poster
+
+    item = await session.get(Item, listing.item_id)
+
+    allowed, _, note = within_reach(
+        seller=point_for(seller.lat, seller.lng),
+        buyer=point_for(buyer.lat, buyer.lng),
+        seller_deliver_radius_m=seller.deliver_radius_m,
+        buyer_accept_radius_m=buyer.accept_radius_m,
+        days_of_life=item.shelf_life_days if item else None,
+    )
+    return allowed, note

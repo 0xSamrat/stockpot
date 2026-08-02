@@ -323,3 +323,177 @@ async def test_a_body_that_is_not_json_is_refused(client):
         headers={"Content-Type": "application/json"},
     )
     assert r.status_code == 400
+
+
+# ==========================================================================
+# The counting screen has to list things to count
+# ==========================================================================
+
+
+class TestItListsIngredientsNotJustCountedOnes:
+    """⚠️ THE BUG SAMRAT FOUND ON 2 AUG.
+
+    Connect a real Square till and the waste screen said "₹468.09 went in the
+    bin over the last 2 days" — while the very next step said "nothing to
+    count yet, no sales have come through your till yet". Both cannot be true.
+
+    GET /stock returned only ingredients with a `stock_snapshots` row, and
+    Square NEVER supplies ingredient stock — that is the whole reason
+    POST /stock/count exists. So a real signup got an empty list and a message
+    blaming missing sales they had actually made.
+
+    Sample sales hid it completely: the fake POS DOES supply stock, so only
+    people connecting a real till ever saw it.
+    """
+
+    async def test_an_uncounted_ingredient_still_gets_a_row(self, client, kitchen):
+        """The fixture kitchen cooks with three things and has counted none."""
+        stock = (await client.get("/stock", headers=kitchen["headers"])).json()["stock"]
+        assert {s["sku"] for s in stock} == {"paneer", "chicken", "cream"}
+        assert all(s["counted"] is False for s in stock)
+        assert all(s["qty"] == "0" for s in stock)
+
+    async def test_it_carries_the_real_name_and_unit(self, client, kitchen):
+        stock = (await client.get("/stock", headers=kitchen["headers"])).json()["stock"]
+        cream = next(s for s in stock if s["sku"] == "cream")
+        assert cream["name"] == "Cream"
+        assert cream["unit"] == "l", "the unit must survive from the item"
+
+    async def test_counting_one_does_not_hide_the_others(self, client, kitchen):
+        await client.post(
+            "/stock/count",
+            headers=kitchen["headers"],
+            json={"counts": [{"sku": "paneer", "qty": "9"}]},
+        )
+        stock = (await client.get("/stock", headers=kitchen["headers"])).json()["stock"]
+        by_sku = {s["sku"]: s for s in stock}
+        assert len(by_sku) == 3, "the two uncounted ingredients vanished"
+        assert by_sku["paneer"]["counted"] is True
+        assert by_sku["paneer"]["qty"] == "9.000"
+        assert by_sku["chicken"]["counted"] is False
+
+    async def test_a_kitchen_with_no_ingredients_really_is_empty(
+        self, client, db_session
+    ):
+        """The empty state must still exist — it just has to be TRUE. A kitchen
+        that has genuinely sold nothing has nothing to count."""
+        from app.security.apikeys import issue_api_key
+
+        blank = Restaurant(name="Never Sold Anything")
+        db_session.add(blank)
+        await db_session.flush()
+        key = await issue_api_key(db_session, restaurant_id=blank.id)
+        await db_session.flush()
+
+        stock = (await client.get("/stock", headers={"X-API-Key": key})).json()["stock"]
+        assert stock == []
+
+    async def test_the_brain_still_sees_only_real_stock(self, db_session, kitchen):
+        """⚠️ Padding a counting screen is helpful. Padding what the BRAIN sees
+        would invent stock that is not there and let an agent sell it."""
+        from app.brain import store as brain_store
+
+        positions = await brain_store.current_stock(
+            db_session, kitchen["restaurant"].id
+        )
+        assert positions == [], "the brain must not see uncounted ingredients"
+
+
+# ==========================================================================
+# Suggested counts — so nobody has to type seven numbers to try the app
+# ==========================================================================
+
+
+class TestSuggestedCounts:
+    """⚠️ IT SUGGESTS, IT DOES NOT SAVE.
+
+    Writing straight to `stock_snapshots` would tick "count what is on your
+    shelf" for a shelf nobody looked at, and hand the agent stock it trusts
+    off the back of a button nobody read.
+    """
+
+    async def test_it_suggests_something_for_every_ingredient(self, client, kitchen):
+        body = (await client.get("/stock/suggested", headers=kitchen["headers"])).json()
+        assert {c["sku"] for c in body["counts"]} == {"paneer", "chicken", "cream"}
+        assert all(float(c["qty"]) > 0 for c in body["counts"])
+
+    async def test_it_writes_nothing(self, client, kitchen, db_session):
+        """The whole point. Ask twice, and the shelf is still uncounted."""
+        from app.brain import store as brain_store
+
+        await client.get("/stock/suggested", headers=kitchen["headers"])
+        await client.get("/stock/suggested", headers=kitchen["headers"])
+
+        assert (
+            await brain_store.current_stock(db_session, kitchen["restaurant"].id)
+        ) == [], "suggesting must never put stock on the shelf"
+
+    async def test_the_same_kitchen_gets_the_same_suggestion(self, client, kitchen):
+        """Deterministic, never random, so a restart does not change it."""
+        first = (
+            await client.get("/stock/suggested", headers=kitchen["headers"])
+        ).json()["counts"]
+        second = (
+            await client.get("/stock/suggested", headers=kitchen["headers"])
+        ).json()["counts"]
+        assert first == second
+
+    async def test_two_kitchens_get_different_suggestions(self, client, db_session):
+        """⚠️ IDENTICAL FRIDGES MEAN A SILENT MARKET. If every kitchen holds
+        the same cover of everything, no signal ever fires and there is
+        nothing to trade.
+
+        ⚠️ THE IDS ARE FIXED, AND THEY HAVE TO BE. This first ran with
+        database-generated ids and failed about one run in twenty-seven: three
+        ingredients, three buckets, so two random kitchens land on the same
+        shape now and then. A test that fails at random teaches you to ignore
+        it. Pinning the ids makes the hash deterministic — if the bucket rule
+        ever changes these two may need reselecting, which is a fair price for
+        never seeing a phantom failure.
+        """
+        import uuid as _uuid
+
+        from app.security.apikeys import issue_api_key
+
+        fixed = [
+            _uuid.UUID("11111111-1111-4111-8111-111111111111"),
+            _uuid.UUID("22222222-2222-4222-8222-222222222222"),
+        ]
+
+        shapes = []
+        for rid, name in zip(fixed, ("Kitchen One", "Kitchen Two"), strict=True):
+            r = Restaurant(id=rid, name=name)
+            db_session.add(r)
+            await db_session.flush()
+            for sku, unit in (("paneer", "kg"), ("chicken", "kg"), ("cream", "l")):
+                db_session.add(
+                    Item(restaurant_id=r.id, sku=sku, name=sku.title(), unit=unit)
+                )
+            key = await issue_api_key(db_session, restaurant_id=r.id)
+            await db_session.flush()
+            body = (
+                await client.get("/stock/suggested", headers={"X-API-Key": key})
+            ).json()
+            shapes.append([c["days_of_cover"] for c in body["counts"]])
+
+        assert shapes[0] != shapes[1], "two kitchens were given identical fridges"
+
+    async def test_it_says_the_numbers_are_made_up(self, client, kitchen):
+        body = (await client.get("/stock/suggested", headers=kitchen["headers"])).json()
+        assert "Made-up" in body["detail"]
+
+    async def test_a_kitchen_with_no_ingredients_gets_nothing(self, client, db_session):
+        from app.security.apikeys import issue_api_key
+
+        blank = Restaurant(name="Sold Nothing Ever")
+        db_session.add(blank)
+        await db_session.flush()
+        key = await issue_api_key(db_session, restaurant_id=blank.id)
+        await db_session.flush()
+
+        body = (await client.get("/stock/suggested", headers={"X-API-Key": key})).json()
+        assert body["counts"] == []
+        assert "until some sales" in body["detail"]
+
+    async def test_signed_out_is_refused(self, client):
+        assert (await client.get("/stock/suggested")).status_code == 401

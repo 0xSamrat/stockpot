@@ -29,6 +29,11 @@ const PUBLIC = [
   "/login",
   "/auth",
   "/judge",
+  // ⚠️ THE RULES MUST BE READABLE WITHOUT AN ACCOUNT. A page explaining how
+  // the market treats your money, hidden behind a login, is worth nothing —
+  // and it is linked from the footer of every page including this one, so
+  // bouncing it to /login made the footer lie. Caught by a screenshot.
+  "/rules",
   // ⚠️ THE JUDGE PAGE AND ITS ROUTE HANDLER MUST MATCH.
   //
   // Making the page public but its API private meant the fetch got redirected

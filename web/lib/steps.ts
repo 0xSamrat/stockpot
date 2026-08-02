@@ -41,6 +41,25 @@ export const TASKS: Task[] = [
     after: "We read what you sold, and work out what you use.",
   },
   {
+    // ⚠️ SECOND, AND ON THE MAIN PATH — it was neither, and that was wrong.
+    //
+    // It sat beside the card and the bank details as an "extra", because
+    // those are optional. They really are: sell-only kitchens need no card,
+    // buy-only kitchens need no payout account. Location is not like that —
+    // every trade needs somebody to drive, so it matters to everyone.
+    //
+    // Worse, it fails OPEN: with no location set, any kitchen at any distance
+    // may trade with you. Hiding it made the one setting that protects an
+    // owner from a 200km delivery the hardest one to find.
+    //
+    // Second because it costs one click, needs no data, and bounds every
+    // trade that comes after it.
+    step: 9,
+    href: "/onboarding/location",
+    action: "Set where you are",
+    after: "Kitchens too far away are kept out of your auctions entirely.",
+  },
+  {
     step: 5,
     href: "/onboarding/stock",
     action: "Count stock",

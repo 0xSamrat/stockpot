@@ -54,6 +54,7 @@ from app.models import (
     Mandate,
     Restaurant,
 )
+from app.settlement.fees import split_charge
 
 log = structlog.get_logger("app.settlement")
 
@@ -510,38 +511,79 @@ async def _record_ledger(
 ) -> None:
     """Central settlement (R1): the buyer paid us, and we owe the seller.
 
-    Prava is not peer-to-peer, so no money reaches the seller directly. The
-    payable is recorded here and shown in the ledger — exactly the fallback
-    `docs/00-SPEC.md` names.
+    Prava cannot pay a third party — every outbound route 404s exactly like a
+    nonsense control path, probed 2 Aug. So no money reaches the seller
+    directly. What we owe them is recorded here, and `app/settlement/payouts.py`
+    is what eventually sends it.
+
+    Three rows, not two:
+
+        buyer   debit   the winning price          purchase
+        seller  credit  the winning price          sale_payable
+        seller  debit   Stockpot's cut             fee
+
+    ⚠️ THE FEE IS ITS OWN ROW ON PURPOSE. Crediting the seller a quietly
+    reduced amount would net out to the same number while hiding what was
+    taken. A seller can point at this row and ask about it, which is the
+    whole reason the ledger exists.
+
+    ⚠️ THE BUYER'S DEBIT IS THE FULL PRICE. The fee comes off the seller and is
+    never added on top, or the mandate cap would stop bounding what the buyer
+    actually pays — and that claim is the best line in the pitch.
     """
     buyer_id, seller_id = (
         (winner.restaurant_id, listing.restaurant_id)
         if listing.kind == "SURPLUS"
         else (listing.restaurant_id, winner.restaurant_id)
     )
-    session.add_all(
-        [
-            LedgerEntry(
-                restaurant_id=buyer_id,
-                listing_id=listing.id,
-                direction="debit",
-                amount_minor=amount_minor,
-                currency=listing.currency,
-                kind="purchase",
-                memo="paid to Stockpot on delivery confirmation",
-            ),
+    split = split_charge(amount_minor)
+
+    entries = [
+        LedgerEntry(
+            restaurant_id=buyer_id,
+            listing_id=listing.id,
+            direction="debit",
+            amount_minor=split.gross_minor,
+            currency=listing.currency,
+            kind="purchase",
+            memo="paid to Stockpot on delivery confirmation",
+        ),
+        LedgerEntry(
+            restaurant_id=seller_id,
+            listing_id=listing.id,
+            direction="credit",
+            amount_minor=split.gross_minor,
+            currency=listing.currency,
+            kind="sale_payable",
+            memo="owed by Stockpot for this delivery",
+        ),
+    ]
+
+    # A zero fee writes no row at all. `amount_minor > 0` is a CHECK
+    # constraint, and a ₹0.00 line on a statement is noise either way.
+    if split.fee_minor > 0:
+        entries.append(
             LedgerEntry(
                 restaurant_id=seller_id,
                 listing_id=listing.id,
-                direction="credit",
-                amount_minor=amount_minor,
+                direction="debit",
+                amount_minor=split.fee_minor,
                 currency=listing.currency,
-                kind="sale_payable",
-                memo="owed by Stockpot — settled out of band in v1",
-            ),
-        ]
-    )
+                kind="fee",
+                memo=f"Stockpot fee, {split.fee_percent} of this sale",
+            )
+        )
+
+    session.add_all(entries)
     await session.flush()
+
+    log.info(
+        "settlement.ledger_recorded",
+        listing_id=str(listing.id),
+        gross_minor=split.gross_minor,
+        fee_minor=split.fee_minor,
+        net_to_seller_minor=split.net_minor,
+    )
 
 
 # ==========================================================================

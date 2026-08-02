@@ -81,12 +81,26 @@ Prava's model: a **mandate** is a permission — this merchant, up to this
 amount, for this long. A **payment token** is the single-use credential
 issued against it.
 
-**Settlement is central, not peer-to-peer.** Confirmed by Prava 29 Jul:
-"Prava isn't P2P." A token can only be consumed by a merchant with a card
-checkout page, and a restaurant is not one. So money moves **buyer →
-Stockpot**, and the seller's cut is recorded as a payable in
-`ledger_entries` and shown in the ledger. Say this plainly; do not imply
-restaurants pay each other directly. See R1 in `docs/05-RISKS.md`.
+**Settlement is central, not peer-to-peer.** Confirmed by Prava 29 Jul —
+"Prava isn't P2P" — and **proved first-hand on 2 Aug**, because a Discord
+answer is exactly what R8 caught being wrong. Every outbound-money route on
+their API returns the same 404 as a deliberately nonsensical control path
+(`scripts/probe-prava-payouts.py`). A token can only be consumed by a merchant
+with a card checkout page, and a restaurant is not one.
+
+So money moves **buyer → Stockpot → seller**:
+
+| | |
+|---|---|
+| Buyer's card | charged the full winning price, on delivery confirmation |
+| Stockpot keeps | `PLATFORM_FEE_BPS`, default 280 = **2.8%**, off the seller |
+| Seller is owed | the rest, as its own `sale_payable` line, fee shown separately |
+| Seller is paid | a payout sweeps what is owed; a person makes the bank transfer and records its reference |
+
+Say this plainly; do not imply restaurants pay each other directly. The fee is
+its own ledger row rather than a quietly reduced credit — it nets to the same
+number, and only one of the two can be pointed at and questioned. See R1 in
+`docs/05-RISKS.md` and `docs/plans/seller-payouts.md`.
 
 Map it:
 
@@ -171,8 +185,15 @@ add a hard blocker for zero demo value. Roadmap slide only.
 - Real food-safety compliance. Named as a known constraint.
 - Multi-tenant auth beyond a simple session.
 - Mobile app. Web dashboard + iMessage only.
-- Real seller payouts if Prava says central settlement only — in that
-  case, record the payable and show it in the ledger.
+- ~~Real seller payouts if Prava says central settlement only — in that
+  case, record the payable and show it in the ledger.~~
+  **DONE, and one step further (2 Aug).** Prava genuinely cannot pay a third
+  party — probed, not assumed, see R1. So the payable is recorded *and* sent:
+  Stockpot keeps 2.8%, the rest is swept into a payout, and a person makes the
+  bank transfer and records its reference. `/earnings` shows a seller what they
+  are owed and where it went; `/admin/payouts` is the operator's worklist.
+  The rail is behind a `PayoutRail` interface, so a vendor that can push money
+  to a bank drops in as one new class. See `docs/plans/seller-payouts.md`.
 
 ## Success criteria
 

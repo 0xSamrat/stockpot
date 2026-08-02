@@ -57,6 +57,7 @@ from app.models import (
     StockSnapshot,
 )
 from app.settlement import bind_mandate, charge_for_delivery, open_authorisation
+from app.settlement.fees import split_charge
 from tests.fakes.prava import FakePravaClient
 
 D = Decimal
@@ -276,7 +277,12 @@ async def test_the_whole_chain_runs_without_anyone_touching_it(
     assert outcome.charge.amount_minor == expected
     assert outcome.charge.amount_minor < winner.price_minor, "partial must cost less"
 
-    # --- 8. and it is recorded on both sides ------------------------------
+    # --- 8. and it is recorded on every side -------------------------------
+    #
+    # ⚠️ CHANGED 2 AUG when Stockpot started keeping a fee. This used to assert
+    # every entry equalled the charge, which quietly meant "the seller receives
+    # 100%". Now it checks the money adds up: the buyer is debited exactly what
+    # they were charged, and the seller's lines net to that minus the fee.
     entries = (
         (
             await db_session.execute(
@@ -287,7 +293,18 @@ async def test_the_whole_chain_runs_without_anyone_touching_it(
         .all()
     )
     assert {e.direction for e in entries} == {"debit", "credit"}
-    assert all(e.amount_minor == outcome.charge.amount_minor for e in entries)
+
+    split = split_charge(outcome.charge.amount_minor)
+    paid_by_buyer = next(e for e in entries if e.kind == "purchase")
+    assert paid_by_buyer.amount_minor == outcome.charge.amount_minor
+
+    seller_id = paid_by_buyer.restaurant_id
+    owed_to_seller = sum(
+        e.amount_minor if e.direction == "credit" else -e.amount_minor
+        for e in entries
+        if e.restaurant_id != seller_id
+    )
+    assert owed_to_seller == split.net_minor
 
     # --- 9. and it cannot happen twice ------------------------------------
     again = await charge_for_delivery(db_session, prava, listing_id=listing_id)

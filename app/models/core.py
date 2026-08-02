@@ -38,11 +38,31 @@ class Restaurant(TimestampMixin, Base):
 
     id: Mapped[uuid.UUID] = uuid_pk()
     name: Mapped[str] = mapped_column(Text, nullable=False)
+    # NULL until the owner sets one, and that is a real state, not a bug.
+    # `app/brain/distance.py` treats an unknown location as "cannot judge this"
+    # and lets the trade through, because refusing would have emptied the
+    # market the day distance checks shipped.
     lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+
+    # ⚠️ TWO RADII, NOT ONE, AND THAT IS THE POINT.
+    #
+    # There used to be a single `radius_m`, set to 5000 for everyone, which no
+    # line of code ever read — while docs/00-SPEC.md promised "radius-limited"
+    # delivery. A dead column is what let that claim look implemented for a
+    # fortnight. It is gone; these two replace it and are actually used.
+    #
+    # How far I will DRIVE to deliver, and how far I will ACCEPT a delivery
+    # from. A trade needs both sides happy, so the stricter of the two wins.
+    # One shared number would force the corner shop that will walk 500m and
+    # the caterer with a refrigerated lorry to hold the same opinion.
+    #
     # Defaults are server_default as well as default, so a plain SQL INSERT
     # works. Seed scripts and mid-demo repairs go through psql, not the ORM.
-    radius_m: Mapped[int] = mapped_column(
+    deliver_radius_m: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=5000, server_default=text("5000")
+    )
+    accept_radius_m: Mapped[int] = mapped_column(
         Integer, nullable=False, default=5000, server_default=text("5000")
     )
 

@@ -28,6 +28,13 @@ const ALLOWED: Record<string, string> = {
   // Not under /onboarding on the API side — it is the real stock endpoint,
   // reached during setup.
   "stock-count": "/stock/count",
+  // Nor is this: renaming is its own explicit act on the kitchen itself, kept
+  // off POST /kitchens so a stale tab reloading cannot revert it.
+  rename: "/kitchens/rename",
+  location: "/kitchens/location",
+  nearby: "/kitchens/nearby",
+  "demo-area": "/kitchens/demo-area",
+  "suggested-stock": "/stock/suggested",
 };
 
 /**
@@ -40,6 +47,10 @@ const ALLOWED: Record<string, string> = {
  */
 const ALLOWED_GET: Record<string, string> = {
   "mandate-status": "/onboarding/mandate",
+  location: "/kitchens/location",
+  nearby: "/kitchens/nearby",
+  "demo-area": "/kitchens/demo-area",
+  "suggested-stock": "/stock/suggested",
 };
 
 export async function POST(

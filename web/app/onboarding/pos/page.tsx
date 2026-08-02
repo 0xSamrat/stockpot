@@ -2,7 +2,7 @@ import { requireKitchen } from "@/lib/session";
 import StepFrame from "../StepFrame";
 import ConnectPos from "./ConnectPos";
 
-export const metadata = { title: "Stockpot — connect your till" };
+export const metadata = { title: "Connect your till" };
 export const dynamic = "force-dynamic";
 
 /*

@@ -33,16 +33,33 @@ const LABELS: Record<string, string> = {
   "delivery.verified": "code accepted",
   "delivery.inspected": "inspected",
   "charge.succeeded": "card charged",
+  "judge.request": "someone asked the market",
 };
 
 const TONE: Record<string, string> = {
   "listing.published": "text-warn",
-  "bid.placed": "text-link",
+  "bid.placed": "text-accent",
   "listing.closed": "text-go",
   "charge.succeeded": "text-go",
 };
 
-export default function MarketLive() {
+/**
+ * Who each kitchen is, and how far away, keyed by id.
+ *
+ * ⚠️ THE FEED CANNOT CARRY THIS. Every browser watching gets the SAME event,
+ * and "3.2 km away" is different for each of them — so distance is looked up
+ * here, against the viewer's own kitchen, rather than baked into a broadcast.
+ */
+export type Neighbourhood = Record<
+  string,
+  { name: string; distance_m: number | null; in_range: boolean }
+>;
+
+export default function MarketLive({
+  neighbourhood = {},
+}: {
+  neighbourhood?: Neighbourhood;
+}) {
   const [events, setEvents] = useState<Event[]>([]);
   const [live, setLive] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,11 +75,41 @@ export default function MarketLive() {
       setError(null);
     };
 
-    source.onmessage = (raw) => {
+    /*
+      ⚠️ THE SERVER SENDS **NAMED** EVENTS, AND THAT IS WHY THIS SCREEN WAS
+      BLANK.
+
+      app/api/events.py writes `event: bid.placed\ndata: {...}`. An
+      EventSource only calls `onmessage` for frames with NO `event:` line, so
+      every single named frame was dropped on the floor: the header said
+      "live", the counter said 0 events, and nothing ever appeared.
+
+      P10-01 was verified with two `curl` streams, and curl prints whatever
+      arrives regardless of its name — so the bug survived a test that looked
+      like a thorough one. Found on 2 Aug by opening the page in a browser.
+
+      Each type is subscribed to by name. The name IS the type; the payload
+      does not carry one, which is the other half of why the old code fell
+      back to "event".
+    */
+    const TYPES = [
+      "listing.published",
+      "bid.placed",
+      "listing.closed",
+      "delivery.enroute",
+      "delivery.verified",
+      "delivery.inspected",
+      "charge.succeeded",
+      "judge.request",
+    ];
+
+    const take = (type: string) => (raw: MessageEvent) => {
       try {
         const parsed = JSON.parse(raw.data);
         const id: string =
-          parsed.id ?? parsed.event_id ?? `${Date.now()}-${Math.random()}`;
+          parsed.id ??
+          parsed.event_id ??
+          `${type}-${raw.lastEventId || `${Date.now()}-${Math.random()}`}`;
         // The bus is at-least-once. Without this a redelivered event appears
         // twice on screen and the running total double-counts.
         if (seen.current.has(id)) return;
@@ -72,7 +119,7 @@ export default function MarketLive() {
           [
             {
               id,
-              type: parsed.type ?? parsed.event_type ?? "event",
+              type,
               at: parsed.at ?? new Date().toISOString(),
               data: parsed.data ?? parsed,
             },
@@ -84,6 +131,9 @@ export default function MarketLive() {
       }
     };
 
+    const handlers = TYPES.map((t) => [t, take(t)] as const);
+    for (const [t, fn] of handlers) source.addEventListener(t, fn);
+
     source.onerror = () => {
       setLive(false);
       setError(
@@ -91,7 +141,10 @@ export default function MarketLive() {
       );
     };
 
-    return () => source.close();
+    return () => {
+      for (const [t, fn] of handlers) source.removeEventListener(t, fn);
+      source.close();
+    };
   }, []);
 
   const charged = events
@@ -99,60 +152,55 @@ export default function MarketLive() {
     .reduce((sum, e) => sum + (Number(e.data.amount_minor) || 0), 0);
 
   return (
-    <div className="px-6 py-5">
+    <div className="mt-6">
       <div className="mb-5 flex flex-wrap items-center gap-4">
-        <span className="flex items-center gap-2 text-sm">
+        <span className="chip">
           <span
-            className={`h-2.5 w-2.5 rounded-full ${
-              live ? "bg-go shadow-[0_0_10px_var(--color-go)]" : "bg-stop"
+            className={`h-2 w-2 rounded-full ${
+              live ? "bg-go shadow-[0_0_8px_var(--c-go)]" : "bg-stop"
             }`}
           />
           {live ? "live" : "not connected"}
         </span>
-        <span className="text-xs text-dim">{events.length} events</span>
+        <span className="tabular text-xs text-faint">{events.length} events</span>
         <div className="ml-auto text-right">
-          <div className="tabular text-3xl font-bold text-go">
+          <div className="tabular text-3xl font-bold tracking-tight text-go">
             {money(charged)}
           </div>
-          <div className="text-[11px] uppercase tracking-wider text-dim">
-            settled on screen
-          </div>
+          <div className="eyebrow mt-0.5">settled on screen</div>
         </div>
       </div>
 
-      {error && (
-        <p className="mb-4 rounded-lg border border-stop/40 bg-stop/10 px-4 py-3 text-sm text-stop">
-          {error}
-        </p>
-      )}
+      {error && <p className="note note-bad mb-4">{error}</p>}
 
-      <section className="overflow-hidden rounded-xl border border-line bg-panel">
-        <h2 className="border-b border-line px-4 py-3 text-xs uppercase tracking-widest text-dim">
+      <section className="surface overflow-hidden">
+        <h2 className="eyebrow border-b border-line px-5 py-3.5">
           As it happens
         </h2>
-        <div className="max-h-[62vh] overflow-y-auto">
+        <div className="rows max-h-[62vh] overflow-y-auto">
           {events.length === 0 && !error && (
-            <p className="px-4 py-8 text-center text-sm text-dim">
+            <p className="px-5 py-10 text-center text-sm text-dim">
               Waiting for the market. Leave it a minute — a kitchen is sitting
               on paneer that dies in two days.
             </p>
           )}
           {events.map((e) => (
-            <article
-              key={e.id}
-              className="flash border-b border-line px-4 py-3 last:border-b-0"
-            >
+            <article key={e.id} className="flash px-5 py-3.5">
               <div className="flex items-baseline justify-between gap-3">
                 <span
                   className={`text-sm font-semibold ${TONE[e.type] ?? "text-ink"}`}
                 >
                   {LABELS[e.type] ?? e.type}
                 </span>
-                <span className="tabular text-xs text-dim">
+                <span className="tabular text-xs text-faint">
                   {new Date(e.at).toLocaleTimeString()}
                 </span>
               </div>
-              <Detail type={e.type} data={e.data} />
+              <Detail
+                type={e.type}
+                data={e.data}
+                neighbourhood={neighbourhood}
+              />
             </article>
           ))}
         </div>
@@ -164,19 +212,45 @@ export default function MarketLive() {
 function Detail({
   type,
   data,
+  neighbourhood,
 }: {
   type: string;
   data: Record<string, unknown>;
+  neighbourhood: Neighbourhood;
 }) {
   const s = (k: string) => (data[k] == null ? null : String(data[k]));
 
   if (type === "bid.placed") {
+    // ⚠️ IT USED TO PRINT EIGHT CHARACTERS OF A UUID. "a3f2b1c9…" told a
+    // viewer nothing and looked like a bug on a screen meant for stage.
+    const id = s("restaurant_id") ?? "";
+    const who = neighbourhood[id];
+    const km =
+      who?.distance_m != null ? (who.distance_m / 1000).toFixed(1) : null;
+
     return (
-      <p className="mt-1 text-sm text-dim">
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-dim">
         <span className="tabular font-semibold text-ink">
           {money(Number(data.price_minor) || 0, s("currency") ?? "INR")}
-        </span>{" "}
-        for {s("qty")} — {s("restaurant_id")?.slice(0, 8)}…
+        </span>
+        <span>
+          for {s("qty")}
+          {s("unit") ?? ""}
+        </span>
+        <span className="text-ink">{who?.name ?? "a kitchen"}</span>
+        {km && (
+          <span className="tabular text-xs text-faint" title="how far the food would travel">
+            {km} km away
+          </span>
+        )}
+      </p>
+    );
+  }
+  if (type === "judge.request") {
+    return (
+      <p className="mt-1 text-sm text-dim">
+        &ldquo;{s("text")}&rdquo; — understood as {s("qty")}
+        {s("unit")} of {s("item")}
       </p>
     );
   }

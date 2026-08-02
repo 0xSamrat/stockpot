@@ -3,11 +3,19 @@ import { requireKitchen, serviceHeaders } from "@/lib/session";
 import StepFrame from "../StepFrame";
 import CountStock, { type StockLine } from "./CountStock";
 
-export const metadata = { title: "Stockpot — count your stock" };
+export const metadata = { title: "Count your stock" };
 export const dynamic = "force-dynamic";
 
 type StockResponse = {
-  stock: { sku: string; qty: string; unit: string }[];
+  stock: {
+    sku: string;
+    /** The real ingredient name, from the recipe book. */
+    name: string;
+    qty: string;
+    unit: string;
+    /** False when nobody has counted this one yet — it still needs a row. */
+    counted: boolean;
+  }[];
 };
 
 export default async function StockPage() {
@@ -20,9 +28,13 @@ export default async function StockPage() {
     });
     lines = stock.map((s) => ({
       sku: s.sku,
-      name: s.sku.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+      // The API supplies the real name now; the old title-cased sku was a
+      // stand-in from before it did.
+      name: s.name ?? s.sku.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
       unit: s.unit,
-      qty: s.qty,
+      // An uncounted ingredient starts blank rather than at a confident "0",
+      // so nobody saves a shelf full of zeroes by pressing straight through.
+      qty: s.counted ? s.qty : "",
     }));
   } catch {
     // An empty list is handled on screen. A kitchen with no sales yet simply

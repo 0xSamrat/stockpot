@@ -168,6 +168,25 @@ async def wipe_redis() -> None:
         await redis.aclose()
 
 
+# ⚠️ CAFE ECHO IS 127km AWAY ON PURPOSE.
+#
+# Five kitchens across Bengaluru, and one in Mysore. Without a kitchen that is
+# genuinely out of reach, the distance rules are only ever tested and never
+# SEEN — and a rule nobody can watch working is one a judge has to take on
+# trust. Ask judge mode for paneer and Echo is not even in the list.
+#
+# Real coordinates for real places, so the distances on screen are checkable
+# against any map.
+LOCATIONS: dict[str, tuple[float, float]] = {
+    "Judge's Cafe": (12.9716, 77.5946),  # MG Road
+    "Cafe Alpha": (12.9352, 77.6245),  # Koramangala, ~5.2km
+    "Cafe Bravo": (12.9784, 77.6408),  # Indiranagar, ~5.1km
+    "Cafe Charlie": (12.9698, 77.7500),  # Whitefield, ~16.8km
+    "Cafe Delta": (12.9141, 77.6101),  # Jayanagar, ~6.6km
+    "Cafe Echo": (12.2958, 76.6394),  # Mysore, ~128km — the one out of reach
+}
+
+
 async def seed(*, today: date | None = None) -> dict:
     today = today or datetime.now(UTC).date()
     book = default_recipe_book()
@@ -181,7 +200,16 @@ async def seed(*, today: date | None = None) -> dict:
         made: list[Restaurant] = []
 
         for name, dishes_per_day in KITCHENS:
-            r = Restaurant(name=name)
+            lat, lng = LOCATIONS.get(name, (None, None))
+            r = Restaurant(
+                name=name,
+                lat=Decimal(str(lat)) if lat is not None else None,
+                lng=Decimal(str(lng)) if lng is not None else None,
+                # Roomy enough that five of the six can trade freely, and not
+                # roomy enough to reach Mysore.
+                deliver_radius_m=25_000,
+                accept_radius_m=25_000,
+            )
             session.add(r)
             await session.flush()
             made.append(r)

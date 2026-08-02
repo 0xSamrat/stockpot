@@ -564,3 +564,319 @@ async def test_an_unknown_provider_is_refused(signed_up, client):
 async def test_the_gate_cannot_be_passed_without_signing_in(client):
     res = await client.post("/onboarding/pos", json={"provider": "sample"})
     assert res.status_code == 401
+
+
+# ==========================================================================
+# Renaming — a kitchen should not be stuck with a mangled email address
+# ==========================================================================
+
+
+async def test_an_owner_can_rename_their_kitchen(client, db_session):
+    """A kitchen is first named from the email address, so signing up as
+    bombaycanteen@gmail.com gives "bombaycanteen's Kitchen". That name is shown
+    to every other kitchen and to strangers in judge mode."""
+    user = uuid.uuid4()
+    await client.post(
+        "/kitchens", json={"name": "bombaycanteen's Kitchen"}, headers=svc(user)
+    )
+
+    res = await client.post(
+        "/kitchens/rename", json={"name": "The Bombay Canteen"}, headers=svc(user)
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["name"] == "The Bombay Canteen"
+    assert "now called The Bombay Canteen" in res.json()["detail"]
+
+    state = await client.get("/onboarding/state", headers=svc(user))
+    assert state.json()["restaurant"] == "The Bombay Canteen"
+
+
+async def test_renaming_does_not_make_a_second_kitchen(client, db_session):
+    user = uuid.uuid4()
+    made = await client.post("/kitchens", json={"name": "First"}, headers=svc(user))
+    await client.post("/kitchens/rename", json={"name": "Second"}, headers=svc(user))
+
+    rows = (
+        (
+            await db_session.execute(
+                select(Restaurant).where(Restaurant.auth_user_id == user)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1
+    assert str(rows[0].id) == made.json()["restaurant_id"]
+    assert rows[0].name == "Second"
+
+
+async def test_claiming_again_never_undoes_a_rename(client):
+    """⚠️ THE REGRESSION THIS GUARDS. The website calls POST /kitchens on every
+    page load with a name built from the email. If that call could write the
+    name, a rename would be silently reverted by the next page view."""
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "sam's Kitchen"}, headers=svc(user))
+    await client.post(
+        "/kitchens/rename", json={"name": "The Bombay Canteen"}, headers=svc(user)
+    )
+
+    again = await client.post(
+        "/kitchens", json={"name": "sam's Kitchen"}, headers=svc(user)
+    )
+    assert again.json()["name"] == "The Bombay Canteen", "a page load renamed it back"
+
+
+async def test_a_blank_name_is_refused(client):
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+    res = await client.post("/kitchens/rename", json={"name": "   "}, headers=svc(user))
+    assert res.status_code == 422
+
+
+async def test_a_stranger_cannot_rename_someone_elses_kitchen(client):
+    alice, bob = uuid.uuid4(), uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Alice's"}, headers=svc(alice))
+    await client.post("/kitchens", json={"name": "Bob's"}, headers=svc(bob))
+
+    await client.post("/kitchens/rename", json={"name": "MINE NOW"}, headers=svc(bob))
+
+    alices = await client.get("/onboarding/state", headers=svc(alice))
+    assert alices.json()["restaurant"] == "Alice's", "Bob renamed Alice's kitchen"
+
+
+async def test_renaming_signed_out_is_refused(client):
+    res = await client.post("/kitchens/rename", json={"name": "Anything"})
+    assert res.status_code == 401
+
+
+# ==========================================================================
+# Where a kitchen is, and how far it will travel
+# ==========================================================================
+
+
+async def test_a_new_kitchen_has_no_location_and_says_so(client):
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+
+    res = await client.get("/kitchens/location", headers=svc(user))
+    assert res.status_code == 200
+    body = res.json()
+    assert body["located"] is False
+    assert body["lat"] is None
+    assert "however far away" in body["detail"]
+
+
+async def test_setting_a_location(client):
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+
+    res = await client.post(
+        "/kitchens/location",
+        json={"lat": 12.9716, "lng": 77.5946},
+        headers=svc(user),
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["located"] is True
+    assert body["lat"] == pytest.approx(12.9716)
+    assert "cannot bid on it" in body["detail"]
+
+
+async def test_half_a_coordinate_is_refused(client):
+    """⚠️ Half a location would sit in the database LOOKING set while the
+    distance code rejects it anyway — worse than none at all."""
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+
+    res = await client.post(
+        "/kitchens/location", json={"lat": 12.9716}, headers=svc(user)
+    )
+    assert res.status_code == 422
+    assert "both" in res.json()["detail"]
+
+
+async def test_the_two_radii_save_independently(client):
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+
+    await client.post(
+        "/kitchens/location", json={"deliver_radius_m": 1_500}, headers=svc(user)
+    )
+    body = (await client.get("/kitchens/location", headers=svc(user))).json()
+    assert body["deliver_radius_m"] == 1_500
+    assert body["accept_radius_m"] == 5_000, "the other one must not be touched"
+
+
+async def test_sending_only_the_radius_keeps_the_pin(client):
+    """Every field is optional so a screen can send what changed. None must
+    mean "leave it alone", never "delete it"."""
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+    await client.post(
+        "/kitchens/location",
+        json={"lat": 12.9716, "lng": 77.5946},
+        headers=svc(user),
+    )
+
+    await client.post(
+        "/kitchens/location", json={"accept_radius_m": 9_000}, headers=svc(user)
+    )
+    body = (await client.get("/kitchens/location", headers=svc(user))).json()
+    assert body["located"] is True, "the pin was wiped by a radius-only save"
+    assert body["accept_radius_m"] == 9_000
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"lat": 91, "lng": 0},
+        {"lat": 0, "lng": 181},
+        {"deliver_radius_m": 0},
+        {"deliver_radius_m": 500_000},
+    ],
+)
+async def test_nonsense_is_refused(client, payload):
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Mine"}, headers=svc(user))
+    res = await client.post("/kitchens/location", json=payload, headers=svc(user))
+    assert res.status_code == 422
+
+
+async def test_a_stranger_cannot_move_someone_elses_kitchen(client):
+    alice, bob = uuid.uuid4(), uuid.uuid4()
+    await client.post("/kitchens", json={"name": "Alice's"}, headers=svc(alice))
+    await client.post("/kitchens", json={"name": "Bob's"}, headers=svc(bob))
+
+    await client.post(
+        "/kitchens/location",
+        json={"lat": 12.9716, "lng": 77.5946},
+        headers=svc(bob),
+    )
+    alices = (await client.get("/kitchens/location", headers=svc(alice))).json()
+    assert alices["located"] is False, "Bob moved Alice's kitchen"
+
+
+async def test_setting_a_location_signed_out_is_refused(client):
+    res = await client.post("/kitchens/location", json={"lat": 1, "lng": 1})
+    assert res.status_code == 401
+
+
+# ==========================================================================
+# Who is near enough to trade with
+# ==========================================================================
+
+
+async def _kitchen_at(client, db_session, name, lat=None, lng=None):
+    from app.models import Restaurant
+
+    user = uuid.uuid4()
+    await client.post("/kitchens", json={"name": name}, headers=svc(user))
+    if lat is not None:
+        row = (
+            await db_session.execute(
+                select(Restaurant).where(Restaurant.auth_user_id == user)
+            )
+        ).scalar_one()
+        row.lat, row.lng = lat, lng
+        await db_session.flush()
+    return user
+
+
+async def test_nearby_without_your_own_location_still_names_everyone(
+    client, db_session
+):
+    """⚠️ CHANGED DELIBERATELY. This used to assert an empty list when you had
+    no location of your own. That made the market screen fall back to printing
+    eight characters of a UUID instead of a kitchen name, which is the bug this
+    endpoint is now also responsible for fixing. Names always; distance when it
+    can be known."""
+    user = await _kitchen_at(client, db_session, "Lost")
+    await _kitchen_at(client, db_session, "Somewhere", 12.9716, 77.5946)
+
+    body = (await client.get("/kitchens/nearby", headers=svc(user))).json()
+    assert body["located"] is False
+    names = {n["name"] for n in body["neighbours"]}
+    assert "Somewhere" in names, "a name must be available even with no pin"
+    assert all(n["distance_m"] is None for n in body["neighbours"])
+    assert "Set your own location" in body["detail"]
+
+
+async def test_nearby_reports_distance_and_range(client, db_session):
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    await _kitchen_at(client, db_session, "Across Town", 12.9352, 77.6245)
+    await _kitchen_at(client, db_session, "Far Away", 12.2958, 76.6394)
+
+    body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
+    assert body["located"] is True
+    by_name = {n["name"]: n for n in body["neighbours"]}
+
+    close = by_name["Across Town"]
+    assert 5_000 < close["distance_m"] < 5_400
+    assert close["in_range"] is False, "default radius is 5km, this is 5.2km"
+
+    far = by_name["Far Away"]
+    assert far["distance_m"] > 100_000
+    assert far["in_range"] is False
+
+
+async def test_nearby_is_sorted_closest_first(client, db_session):
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    await _kitchen_at(client, db_session, "Far Away", 12.2958, 76.6394)
+    await _kitchen_at(client, db_session, "Across Town", 12.9352, 77.6245)
+
+    body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
+    # Only the known ones — a null distance is "cannot say", not a number, and
+    # sorting it against integers is what broke this test when unlocated
+    # kitchens started being listed.
+    distances = [
+        n["distance_m"] for n in body["neighbours"] if n["distance_m"] is not None
+    ]
+    assert distances == sorted(distances)
+
+
+async def test_nearby_never_reveals_an_address(client, db_session):
+    """⚠️ THE PRIVACY PROMISE. The location screen tells an owner that other
+    kitchens see a distance, not an address. This is where that is kept."""
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    await _kitchen_at(client, db_session, "Across Town", 12.9352, 77.6245)
+
+    res = await client.get("/kitchens/nearby", headers=svc(me))
+    assert "12.9352" not in res.text, "a neighbour's latitude leaked"
+    assert "77.6245" not in res.text, "a neighbour's longitude leaked"
+    for n in res.json()["neighbours"]:
+        assert "lat" not in n and "lng" not in n
+
+
+async def test_a_kitchen_with_no_location_is_listed_with_no_distance(
+    client, db_session
+):
+    """⚠️ ALSO CHANGED. It used to be dropped entirely. It is listed now, with
+    a null distance — the map skips it because there is nothing truthful to
+    draw, but the market still needs its name."""
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    await _kitchen_at(client, db_session, "Nowhere")
+
+    body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
+    nowhere = next(n for n in body["neighbours"] if n["name"] == "Nowhere")
+    assert nowhere["distance_m"] is None, "unknown must never read as zero"
+    assert nowhere["in_range"] is True, "unknown lets the trade through"
+
+
+async def test_unknown_distances_sort_last(client, db_session):
+    """They are not "zero away", so they must not sort to the top."""
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    await _kitchen_at(client, db_session, "Nowhere")
+    await _kitchen_at(client, db_session, "Across Town", 12.9352, 77.6245)
+
+    body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
+    assert body["neighbours"][-1]["name"] == "Nowhere"
+
+
+async def test_you_are_not_your_own_neighbour(client, db_session):
+    me = await _kitchen_at(client, db_session, "Mine", 12.9716, 77.5946)
+    body = (await client.get("/kitchens/nearby", headers=svc(me))).json()
+    assert "Mine" not in {n["name"] for n in body["neighbours"]}
+
+
+async def test_nearby_signed_out_is_refused(client):
+    assert (await client.get("/kitchens/nearby")).status_code == 401

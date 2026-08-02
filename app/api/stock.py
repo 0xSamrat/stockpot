@@ -32,6 +32,7 @@ from app.api.auth import current_restaurant
 from app.brain import store as brain_store
 from app.db import get_session
 from app.models import Item, Restaurant, StockSnapshot
+from app.onboarding.starter import suggest_counts
 
 log = structlog.get_logger("app.api.stock")
 
@@ -116,6 +117,33 @@ async def record_count(
     }
 
 
+@router.get("/suggested")
+async def suggested(
+    session: AsyncSession = Depends(get_session),
+    me: Restaurant = Depends(current_restaurant),
+) -> dict:
+    """Plausible quantities for someone who has not walked the fridge yet.
+
+    ⚠️ READ-ONLY, ON PURPOSE. It suggests; the owner accepts. Writing here
+    would tick "count what is on your shelf" for a shelf nobody looked at, and
+    put stock the agent trusts behind a button nobody read.
+
+    Built from THIS kitchen's own sales, so a Square account with real orders
+    behind it gets quantities that match what it actually sells.
+    """
+    counts = await suggest_counts(session, me.id)
+    return {
+        "counts": counts,
+        "detail": (
+            "Made-up numbers, sized against your own sales. Change anything "
+            "that looks wrong before you save — this is what your agent will "
+            "trust."
+            if counts
+            else "Nothing to suggest until some sales have come through."
+        ),
+    }
+
+
 @router.get("")
 async def my_stock(
     session: AsyncSession = Depends(get_session),
@@ -126,20 +154,57 @@ async def my_stock(
 
 
 async def _positions(session: AsyncSession, restaurant_id: uuid.UUID) -> list[dict]:
+    """Every ingredient this kitchen cooks with, and what we believe is left.
+
+    ⚠️ IT LISTS INGREDIENTS, NOT JUST COUNTED ONES, AND THAT IS THE FIX.
+
+    This used to return only items with a `stock_snapshots` row — so a kitchen
+    that had never counted got an empty list. Square NEVER supplies ingredient
+    stock (that is the entire reason `POST /stock/count` exists, P2-05), so a
+    real Square signup landed on "nothing to count yet… no sales have come
+    through your till yet" while their waste number was on the previous screen
+    saying ₹468 went in the bin. Both cannot be true.
+
+    Sample sales hid it: the fake POS DOES supply stock, so the only people who
+    ever saw it were the ones connecting a real till.
+
+    An ingredient nobody has counted comes back at qty 0 with `counted: false`,
+    which is exactly what a counting screen needs to show a row for.
+
+    ⚠️ `brain_store.current_stock` IS UNCHANGED. Padding a list for a counting
+    screen is helpful; padding what the brain sees would invent stock that is
+    not there and let an agent sell it.
+    """
     today = datetime.now(UTC).date()
+    counted = {
+        p.sku: p for p in await brain_store.current_stock(session, restaurant_id)
+    }
+
+    items = (
+        (
+            await session.execute(
+                select(Item)
+                .where(Item.restaurant_id == restaurant_id)
+                .order_by(Item.name)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
     out = []
-    for pos in await brain_store.current_stock(session, restaurant_id):
+    for item in items:
+        pos = counted.get(item.sku)
+        expiry = pos.earliest_expiry if pos else None
         out.append(
             {
-                "sku": pos.sku,
-                "qty": str(pos.qty),
-                "unit": pos.unit,
-                "expires_on": (
-                    pos.earliest_expiry.isoformat() if pos.earliest_expiry else None
-                ),
-                "days_of_life": (
-                    (pos.earliest_expiry - today).days if pos.earliest_expiry else None
-                ),
+                "sku": item.sku,
+                "name": item.name,
+                "qty": str(pos.qty) if pos else "0",
+                "unit": pos.unit if pos else item.unit,
+                "counted": pos is not None,
+                "expires_on": expiry.isoformat() if expiry else None,
+                "days_of_life": (expiry - today).days if expiry else None,
             }
         )
     return out

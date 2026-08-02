@@ -32,6 +32,7 @@ from app.settlement import (
     idempotency_reference,
     open_authorisation,
 )
+from app.settlement.fees import split_charge
 from tests.fakes.prava import FakePravaClient
 
 D = Decimal
@@ -397,11 +398,20 @@ async def test_charging_without_a_confirmed_delivery_is_refused(
 # ==========================================================================
 
 
-async def test_a_successful_charge_records_both_sides_in_the_ledger(
+async def test_a_successful_charge_records_every_side_in_the_ledger(
     db_session, delivered, prava, seeded
 ):
-    """Prava is not peer-to-peer, so the buyer pays us and we owe the seller.
-    Both sides are recorded so the ledger can be shown on stage."""
+    """Prava cannot pay a seller, so the buyer pays us and we owe the seller.
+
+    ⚠️ THIS TEST CHANGED ON 2 AUG, because the product rule changed: Stockpot
+    now keeps a fee. It used to assert exactly two rows, both for the full
+    price. That encoded "the seller receives 100%", which is no longer true.
+
+    It now pins down the three things that must hold whatever the fee is:
+    the buyer is debited the full winning price, the seller's rows net to
+    price minus fee, and the fee is visible as its own line rather than
+    hidden inside a reduced credit.
+    """
     await charge_for_delivery(db_session, prava, listing_id=delivered.id)
 
     entries = (
@@ -413,12 +423,57 @@ async def test_a_successful_charge_records_both_sides_in_the_ledger(
         .scalars()
         .all()
     )
-    assert len(entries) == 2
-    by_dir = {e.direction: e for e in entries}
-    assert by_dir["debit"].restaurant_id == seeded["buyer"].id
-    assert by_dir["credit"].restaurant_id == seeded["seller"].id
-    assert by_dir["credit"].kind == "sale_payable"
-    assert by_dir["debit"].amount_minor == by_dir["credit"].amount_minor == 112_000
+    split = split_charge(112_000)
+    assert split.fee_minor > 0, "this test is meaningless with the fee switched off"
+
+    by_kind = {e.kind: e for e in entries}
+    assert set(by_kind) == {"purchase", "sale_payable", "fee"}
+
+    # The buyer pays the price that won the auction, and not a paisa more.
+    assert by_kind["purchase"].restaurant_id == seeded["buyer"].id
+    assert by_kind["purchase"].direction == "debit"
+    assert by_kind["purchase"].amount_minor == 112_000
+
+    # The seller is credited the full price, then charged the fee separately.
+    assert by_kind["sale_payable"].restaurant_id == seeded["seller"].id
+    assert by_kind["sale_payable"].direction == "credit"
+    assert by_kind["sale_payable"].amount_minor == 112_000
+
+    assert by_kind["fee"].restaurant_id == seeded["seller"].id
+    assert by_kind["fee"].direction == "debit"
+    assert by_kind["fee"].amount_minor == split.fee_minor
+
+    # What the seller actually ends up owed.
+    owed = sum(
+        e.amount_minor if e.direction == "credit" else -e.amount_minor
+        for e in entries
+        if e.restaurant_id == seeded["seller"].id
+    )
+    assert owed == split.net_minor == 112_000 - split.fee_minor
+
+
+async def test_the_fee_never_falls_on_the_buyer(db_session, delivered, prava, seeded):
+    """The buyer's debit equals the charge exactly.
+
+    If the fee were added on top, the mandate cap would stop bounding what the
+    buyer actually pays — and docs/00-SPEC.md's best line would become false.
+    """
+    outcome = await charge_for_delivery(db_session, prava, listing_id=delivered.id)
+
+    buyer_debits = (
+        (
+            await db_session.execute(
+                select(LedgerEntry).where(
+                    LedgerEntry.listing_id == delivered.id,
+                    LedgerEntry.restaurant_id == seeded["buyer"].id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(buyer_debits) == 1, "the buyer has exactly one line: what they paid"
+    assert buyer_debits[0].amount_minor == outcome.charge.amount_minor
 
 
 async def test_the_mandate_is_marked_consumed_after_a_successful_charge(

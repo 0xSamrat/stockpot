@@ -42,6 +42,7 @@ class Rejection(StrEnum):
     QTY_EXCEEDS_LISTING = "qty_exceeds_listing"
     CURRENCY_MISMATCH = "currency_mismatch"
     NOT_AN_IMPROVEMENT = "not_an_improvement"
+    TOO_FAR = "too_far"
 
 
 REASONS: dict[Rejection, str] = {
@@ -55,6 +56,7 @@ REASONS: dict[Rejection, str] = {
     Rejection.QTY_EXCEEDS_LISTING: "quantity is more than the listing offers",
     Rejection.CURRENCY_MISMATCH: "bid currency does not match the listing",
     Rejection.NOT_AN_IMPROVEMENT: "your live bid is already at least this good",
+    Rejection.TOO_FAR: "too far apart for anyone to make the delivery",
 }
 
 
@@ -88,17 +90,24 @@ class BidView:
 class Validation:
     ok: bool
     rejection: Rejection | None = None
+    #: Fills in the blank for rejections that need one — currently only
+    #: TOO_FAR, which is far more useful as "31.2 km apart, further than
+    #: 5.0 km" than as a bare "too far".
+    detail: str = ""
 
     @property
     def reason(self) -> str:
-        return REASONS[self.rejection] if self.rejection else ""
+        if not self.rejection:
+            return ""
+        base = REASONS[self.rejection]
+        return f"{base} — {self.detail}" if self.detail else base
 
 
 OK = Validation(True)
 
 
-def _fail(r: Rejection) -> Validation:
-    return Validation(False, r)
+def _fail(r: Rejection, detail: str = "") -> Validation:
+    return Validation(False, r, detail)
 
 
 def validate_bid(
@@ -107,6 +116,8 @@ def validate_bid(
     *,
     now: datetime,
     existing_live_bid: BidView | None = None,
+    within_delivery_range: bool = True,
+    range_note: str = "",
 ) -> Validation:
     """Check one bid against one listing.
 
@@ -123,6 +134,22 @@ def validate_bid(
 
     if bid.restaurant_id == listing.restaurant_id:
         return _fail(Rejection.OWN_LISTING)
+
+    # ⚠️ SOMEBODY HAS TO DRIVE THE FOOD.
+    #
+    # `run_market_round` already declines to ASK a kitchen that is too far
+    # away, but that is politeness, not a rule — anyone holding an API key can
+    # call the exchange directly. Without this check "radius-limited delivery"
+    # is a claim with nothing behind it, which is exactly what it was until
+    # 2 Aug.
+    #
+    # ⚠️ COMPUTED BY THE CALLER, NOT HERE. This function is pure and total: it
+    # takes views, touches no database and never raises, because TIER 1 rule 2
+    # says the exchange stays deterministic. Distance needs both restaurants'
+    # coordinates, so `place_bid` works it out and passes the answer in.
+    # Unknown location means unknown, which passes — see app/brain/distance.py.
+    if not within_delivery_range:
+        return _fail(Rejection.TOO_FAR, range_note)
 
     if bid.currency != listing.currency:
         return _fail(Rejection.CURRENCY_MISMATCH)

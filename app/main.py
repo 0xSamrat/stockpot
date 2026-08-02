@@ -27,6 +27,8 @@ from app.api import (
     kitchens_router,
     linq_webhooks_router,
     onboarding_router,
+    payouts_admin_router,
+    payouts_router,
     provenance_router,
     stock_router,
     web_router,
@@ -125,6 +127,8 @@ app.include_router(judge_router)
 app.include_router(kitchens_router)
 app.include_router(linq_webhooks_router)
 app.include_router(onboarding_router)
+app.include_router(payouts_router)
+app.include_router(payouts_admin_router)
 app.include_router(provenance_router)
 app.include_router(stock_router)
 app.include_router(webhooks_router)

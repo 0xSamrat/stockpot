@@ -1,0 +1,282 @@
+import Link from "next/link";
+
+import { Check, Clock, Store } from "@/components/icons";
+import {
+  api,
+  money,
+  type Payout,
+  type PayoutAccount,
+  type PayoutBalance,
+  type StatementLine,
+} from "@/lib/api";
+import { requireKitchen, serviceHeaders } from "@/lib/session";
+import CashOut from "./CashOut";
+import MoneyFlow from "./MoneyFlow";
+
+export const metadata = { title: "Your earnings" };
+export const dynamic = "force-dynamic";
+
+/*
+  What a kitchen has earned, and where it is.
+
+  ⚠️ THE HEADLINE IS WHAT THEY ARE OWED, NOT WHAT THEY SOLD. Gross sales is the
+  flattering number and the wrong one — the figure an owner needs is the one
+  that will actually land in their bank, after our cut.
+
+  ⚠️ THE FEE IS NEVER HIDDEN. It has its own line on the statement and its own
+  box in the diagram. A quietly reduced credit would net to the same number and
+  be far harder to ask a question about.
+
+  Everything is fetched on the server, so the kitchen's API key never reaches
+  the browser.
+*/
+
+const KIND_LABEL: Record<string, string> = {
+  sale_payable: "Sold",
+  fee: "Stockpot fee",
+  purchase: "Bought",
+  adjustment: "Adjustment",
+};
+
+export default async function EarningsPage() {
+  const { user, kitchen } = await requireKitchen();
+  const headers = serviceHeaders(user.id);
+
+  // One failure must not blank the page — an owner looking for their money
+  // should see everything that IS working.
+  const [balance, account, payouts, lines] = await Promise.all([
+    api<PayoutBalance>("/payouts/balance", { headers }).catch(() => null),
+    api<PayoutAccount>("/payouts/account", { headers }).catch(() => null),
+    api<Payout[]>("/payouts", { headers }).catch(() => []),
+    api<StatementLine[]>("/payouts/statement?limit=40", { headers }).catch(
+      () => [],
+    ),
+  ]);
+
+  if (!balance) {
+    return (
+      <div className="wrap wrap-narrow py-10">
+        <div className="surface p-6 sm:p-9">
+          <h1 className="h1">Your earnings</h1>
+          <p className="note note-bad mt-4">
+            We cannot reach the part of Stockpot that tracks your money right
+            now. Nothing is lost — it is a display problem, not a missing
+            payment. Try again in a moment.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const currency = balance.currency;
+
+  return (
+    <div className="wrap py-8 sm:py-12">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow">{kitchen.name}</p>
+          <h1 className="h1 mt-1">Your earnings</h1>
+          <p className="lede mt-1.5">{balance.headline}</p>
+        </div>
+        <CashOut
+          owedMinor={balance.owed_minor}
+          currency={currency}
+          canCashOut={balance.can_cash_out}
+          hasAccount={Boolean(account?.configured)}
+        />
+      </header>
+
+      {/* The three numbers that matter, biggest first. */}
+      <div className="mt-7 grid gap-3 sm:grid-cols-3">
+        <div className="surface p-5">
+          <p className="eyebrow">Owed to you</p>
+          <p className="tabular mt-1.5 text-3xl font-bold text-go">
+            {money(balance.owed_minor, currency)}
+          </p>
+          <p className="mt-1 text-xs text-faint">
+            Yours, after our {balance.fee_percent}. Ready to send.
+          </p>
+        </div>
+        <div className="surface p-5">
+          <p className="eyebrow">On its way</p>
+          <p className="tabular mt-1.5 text-3xl font-bold text-warn">
+            {money(balance.pending_minor, currency)}
+          </p>
+          <p className="mt-1 text-xs text-faint">
+            Asked for, waiting on the bank transfer.
+          </p>
+        </div>
+        <div className="surface p-5">
+          <p className="eyebrow">Paid to you</p>
+          <p className="tabular mt-1.5 text-3xl font-bold">
+            {money(balance.paid_minor, currency)}
+          </p>
+          <p className="mt-1 text-xs text-faint">
+            All time, across {payouts.filter((p) => p.status === "paid").length}{" "}
+            transfer(s).
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="grid gap-4">
+          <MoneyFlow
+            earnedMinor={balance.earned_minor}
+            feesMinor={balance.fees_minor}
+            netMinor={balance.earned_minor - balance.fees_minor}
+            feePercent={balance.fee_percent}
+            currency={currency}
+          />
+
+          {/* Every line, including what they bought. */}
+          <section className="surface overflow-hidden">
+            <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-4">
+              <h2 className="h2">Every line</h2>
+              <span className="text-xs text-faint">newest first</span>
+            </div>
+
+            {lines.length === 0 ? (
+              <p className="px-5 py-10 text-center text-sm text-dim">
+                Nothing yet. A line appears here the moment a delivery you sold
+                is confirmed and the buyer&apos;s card is charged.
+              </p>
+            ) : (
+              <ul className="rows">
+                {lines.map((line) => {
+                  const isFee = line.kind === "fee";
+                  const isEarning = line.kind === "sale_payable";
+                  return (
+                    // Name and amount on one line, everything else beneath.
+                    // Letting the memo share the line pushed the amount onto
+                    // a row of its own as soon as it got long, so the column
+                    // of figures stopped lining up on a phone.
+                    <li key={line.id} className="px-5 py-3.5">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-sm font-medium">
+                          {KIND_LABEL[line.kind] ?? line.kind}
+                        </span>
+                        <span
+                          className={`tabular shrink-0 text-sm font-semibold ${
+                            isEarning ? "text-go" : isFee ? "text-warn" : ""
+                          }`}
+                        >
+                          {isEarning ? "+" : "−"}
+                          {money(line.amount_minor, line.currency)}
+                        </span>
+                      </div>
+                      {line.memo && (
+                        <p className="mt-0.5 text-xs text-dim">{line.memo}</p>
+                      )}
+                      <p className="mt-0.5 text-xs text-faint">
+                        {new Date(line.at).toLocaleString()}
+                        {line.settled && " · sent"}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <div className="grid content-start gap-4">
+          {/* Where it goes. */}
+          <section className="surface p-5">
+            <h2 className="h2">Your account</h2>
+            {account?.configured ? (
+              <>
+                <p className="mt-3 flex items-center gap-2 text-lg font-semibold">
+                  <Store className="h-4 w-4 text-faint" />
+                  <span className="tabular">{account.masked}</span>
+                </p>
+                <p className="mt-1 text-sm text-dim">
+                  {account.account_name}
+                  {account.ifsc ? ` · ${account.ifsc}` : ""}
+                </p>
+                <p className="mt-3 text-xs leading-relaxed text-faint">
+                  {account.note}
+                </p>
+                <Link
+                  href="/onboarding/payout"
+                  className="btn btn-ghost btn-sm mt-4"
+                >
+                  Change
+                </Link>
+              </>
+            ) : (
+              <>
+                <p className="mt-2 text-sm text-dim">
+                  We have nowhere to send your money yet.
+                </p>
+                <p className="mt-2 text-xs text-faint">{account?.note}</p>
+                <Link
+                  href="/onboarding/payout"
+                  className="btn btn-accent btn-sm mt-4"
+                >
+                  Add your bank details
+                </Link>
+              </>
+            )}
+          </section>
+
+          {/* Every transfer and its real state. */}
+          <section className="surface overflow-hidden">
+            <h2 className="h2 border-b border-line px-5 py-4">Transfers</h2>
+            {payouts.length === 0 ? (
+              <p className="px-5 py-8 text-center text-sm text-dim">
+                None yet.
+              </p>
+            ) : (
+              <ul className="rows">
+                {payouts.map((p) => (
+                  <li key={p.id} className="px-5 py-4">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="tabular font-semibold">
+                        {money(p.amount_minor, p.currency)}
+                      </span>
+                      <span
+                        className={`chip gap-1 border-none shadow-none ${
+                          p.status === "paid"
+                            ? "bg-(--c-go-soft) text-go"
+                            : p.status === "failed"
+                              ? "bg-(--c-stop-soft) text-stop"
+                              : "bg-(--c-warn-soft) text-warn"
+                        }`}
+                      >
+                        {p.status === "paid" ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Clock className="h-3.5 w-3.5" />
+                        )}
+                        {p.status === "paid"
+                          ? "sent"
+                          : p.status === "failed"
+                            ? "did not go"
+                            : "on its way"}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-faint">
+                      {p.detail}
+                    </p>
+                    {p.reference && (
+                      <p className="mt-2 text-xs">
+                        <span className="text-faint">Bank reference </span>
+                        <span className="tabular font-semibold">
+                          {p.reference}
+                        </span>
+                      </p>
+                    )}
+                    <p className="mt-1 text-xs text-faint">
+                      {new Date(p.at).toLocaleString()}
+                      {p.destination_masked && ` · to ${p.destination_masked}`}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

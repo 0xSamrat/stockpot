@@ -438,3 +438,125 @@ async def test_a_closed_listing_is_ignored(db_session, redis, market):
         today=TODAY,
     )
     assert turn is None
+
+
+# ==========================================================================
+# Who even gets asked
+# ==========================================================================
+
+
+class TestOnlyKitchensThatCookWithItAreAsked:
+    """⚠️ THE MARKET USED TO ASK EVERY RESTAURANT IN THE DATABASE.
+
+    Fine with six seeded kitchens. Wrong the moment real people signed up:
+    someone who registers and abandons setup has no ingredients at all, so the
+    only answer their agent can give is "no". They appeared by name in every
+    judge-mode result, and each pointless question costs a model call.
+    """
+
+    async def test_a_kitchen_with_no_ingredients_is_not_asked(
+        self, db_session, redis, market
+    ):
+        """The abandoned-signup case, which is what prompted this."""
+        stranger = Restaurant(name="signed up and never finished")
+        db_session.add(stranger)
+        await db_session.flush()
+
+        listing = await _surplus_listing(db_session, redis, market, days_of_life=1)
+        turns = await run_market_round(
+            db_session, redis, RuleDeliberator(), listing_id=listing.id, today=TODAY
+        )
+
+        asked = {t.restaurant_id for t in turns}
+        assert stranger.id not in asked, (
+            "a kitchen with no ingredients cannot help and must not be asked"
+        )
+        # ⚠️ NOT a count. Without `restaurant_ids` this reaches every kitchen
+        # in the database, including the seeded demo ones — the very thing the
+        # docstring warns about. So assert the INVARIANT instead: everyone
+        # asked cooks with paneer. That holds whatever else is in there.
+        for rid in asked:
+            has_it = (
+                await db_session.execute(
+                    select(Item).where(Item.restaurant_id == rid, Item.sku == "paneer")
+                )
+            ).scalar_one_or_none()
+            assert has_it is not None, f"{rid} was asked but does not cook with paneer"
+        assert market["restaurants"][0].id in asked, "the seeded kitchens still answer"
+
+    async def test_a_kitchen_that_cooks_with_it_is_still_asked(
+        self, db_session, redis, market, book
+    ):
+        """The rule must not lock real kitchens out — that was the whole
+        objection to hard-coding a list of six."""
+        newcomer = Restaurant(name="Bombay Canteen")
+        db_session.add(newcomer)
+        await db_session.flush()
+        db_session.add(
+            Item(
+                restaurant_id=newcomer.id,
+                sku="paneer",
+                name="Paneer",
+                unit=book.units["paneer"],
+                shelf_life_days=book.shelf_life_days["paneer"],
+            )
+        )
+        await db_session.flush()
+
+        listing = await _surplus_listing(db_session, redis, market, days_of_life=1)
+        turns = await run_market_round(
+            db_session, redis, RuleDeliberator(), listing_id=listing.id, today=TODAY
+        )
+
+        assert newcomer.id in {t.restaurant_id for t in turns}, (
+            "a real kitchen that cooks with paneer must join the market"
+        )
+
+    async def test_a_kitchen_that_cooks_with_something_else_is_not_asked(
+        self, db_session, redis, market, book
+    ):
+        """Only paneer is on offer. A bakery has no opinion about paneer."""
+        bakery = Restaurant(name="Only Bakes Bread")
+        db_session.add(bakery)
+        await db_session.flush()
+        db_session.add(
+            Item(
+                restaurant_id=bakery.id,
+                sku="flour",
+                name="Flour",
+                unit="kg",
+                shelf_life_days=90,
+            )
+        )
+        await db_session.flush()
+
+        listing = await _surplus_listing(db_session, redis, market, days_of_life=1)
+        turns = await run_market_round(
+            db_session, redis, RuleDeliberator(), listing_id=listing.id, today=TODAY
+        )
+        assert bakery.id not in {t.restaurant_id for t in turns}
+
+    async def test_an_empty_shelf_still_gets_asked_to_buy(
+        self, db_session, redis, market
+    ):
+        """⚠️ THE RULE IS "COOKS WITH IT", NOT "HAS SOME", AND THIS IS WHY.
+
+        On a SURPLUS listing the answerers are BUYERS. A kitchen with an empty
+        paneer shelf is the best customer there is — filtering on stock would
+        have thrown away exactly the kitchen most likely to bid.
+        """
+        empty = market["restaurants"][5]
+        await db_session.execute(
+            StockSnapshot.__table__.delete().where(
+                StockSnapshot.restaurant_id == empty.id
+            )
+        )
+        await db_session.flush()
+
+        listing = await _surplus_listing(db_session, redis, market, days_of_life=1)
+        turns = await run_market_round(
+            db_session, redis, RuleDeliberator(), listing_id=listing.id, today=TODAY
+        )
+        assert empty.id in {t.restaurant_id for t in turns}, (
+            "a buyer with nothing on the shelf must still be offered the food"
+        )
