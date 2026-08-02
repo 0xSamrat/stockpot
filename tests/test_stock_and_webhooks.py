@@ -441,12 +441,28 @@ class TestSuggestedCounts:
     async def test_two_kitchens_get_different_suggestions(self, client, db_session):
         """⚠️ IDENTICAL FRIDGES MEAN A SILENT MARKET. If every kitchen holds
         the same cover of everything, no signal ever fires and there is
-        nothing to trade."""
+        nothing to trade.
+
+        ⚠️ THE IDS ARE FIXED, AND THEY HAVE TO BE. This first ran with
+        database-generated ids and failed about one run in twenty-seven: three
+        ingredients, three buckets, so two random kitchens land on the same
+        shape now and then. A test that fails at random teaches you to ignore
+        it. Pinning the ids makes the hash deterministic — if the bucket rule
+        ever changes these two may need reselecting, which is a fair price for
+        never seeing a phantom failure.
+        """
+        import uuid as _uuid
+
         from app.security.apikeys import issue_api_key
 
+        fixed = [
+            _uuid.UUID("11111111-1111-4111-8111-111111111111"),
+            _uuid.UUID("22222222-2222-4222-8222-222222222222"),
+        ]
+
         shapes = []
-        for name in ("Kitchen One", "Kitchen Two"):
-            r = Restaurant(name=name)
+        for rid, name in zip(fixed, ("Kitchen One", "Kitchen Two"), strict=True):
+            r = Restaurant(id=rid, name=name)
             db_session.add(r)
             await db_session.flush()
             for sku, unit in (("paneer", "kg"), ("chicken", "kg"), ("cream", "l")):

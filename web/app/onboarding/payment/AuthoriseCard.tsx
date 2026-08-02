@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import TestCard from "./TestCard";
 
@@ -27,6 +27,11 @@ type Opened = {
   detail: string;
   expires_note: string;
 };
+
+/** Every 3s for three minutes. Long enough for a passkey, short enough not to
+ *  poll a third party for ever on a tab somebody wandered away from. */
+const CHECK_EVERY_MS = 3_000;
+const MAX_CHECKS = 60;
 
 function money(minor: number, currency = "INR") {
   const symbol = { INR: "₹", USD: "$", GBP: "£", EUR: "€" }[currency] ?? "";
@@ -64,11 +69,33 @@ export default function AuthoriseCard({
   const [opened, setOpened] = useState<Opened | null>(null);
   const [cap, setCap] = useState(String(limitMinor / 100));
   const [busy, setBusy] = useState<"open" | "check" | null>(null);
+  const [watching, setWatching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /*
+    ⚠️ THE TAB IS OPENED BEFORE THE FETCH, NOT AFTER, AND THAT IS DELIBERATE.
+
+    `window.open` is only allowed while the browser is still handling the
+    click. Opening it after `await fetch(...)` — which is where it naturally
+    wants to go, since that is when the URL exists — gets it swallowed by the
+    popup blocker, silently, in most browsers. So a blank tab is claimed on
+    the click and pointed at the approval page a moment later.
+
+    If the blocker eats it anyway, `opened.approve_url` is still rendered as
+    an ordinary link. Never leave someone with no way through.
+  */
   async function open() {
     setBusy("open");
     setError(null);
+
+    // ⚠️ NO `noopener` HERE, AND IT IS NOT AN OVERSIGHT. With that flag
+    // `window.open` returns NULL by design — the caller is not allowed a
+    // handle — so there is nothing to point at the approval page and the tab
+    // sits on about:blank for ever. Caught by a browser test doing exactly
+    // that. The back-reference is dropped below instead, before the payment
+    // page ever loads.
+    const tab = window.open("", "_blank");
+
     try {
       const value = Number(cap.trim());
       if (Number.isNaN(value) || value < 0) {
@@ -81,13 +108,64 @@ export default function AuthoriseCard({
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body?.detail ?? `That did not work (${res.status}).`);
+
       setOpened(body);
+      if (tab && body.approve_url) {
+        // Drop `window.opener` BEFORE navigating, so the payment page never
+        // gets a reference back to this one — the protection `noopener`
+        // would have given, without losing the handle.
+        tab.opener = null;
+        tab.location.replace(body.approve_url);
+      }
+      setWatching(true);
     } catch (err) {
+      tab?.close();
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setBusy(null);
     }
   }
+
+  /*
+    ⚠️ IT WATCHES INSTEAD OF ASKING.
+
+    Prava never calls us back, but `GET /onboarding/mandate` asks Prava whether
+    a mandate for this owner has gone `available` — so approval IS detectable,
+    and making someone confirm their own approval by hand was a question the
+    app could answer itself.
+
+    It gives up after three minutes rather than polling a third party for ever
+    on a tab somebody left open. "I have approved it" stays on screen the whole
+    time as the manual way through, for a blocked popup or a watch that timed
+    out.
+  */
+  useEffect(() => {
+    if (!watching || status.authorised) return;
+
+    let tries = 0;
+    const timer = setInterval(async () => {
+      tries += 1;
+      if (tries > MAX_CHECKS) {
+        setWatching(false);
+        clearInterval(timer);
+        return;
+      }
+      try {
+        const res = await fetch("/api/onboarding/mandate-status");
+        if (!res.ok) return;
+        const body = await res.json();
+        if (body?.authorised) {
+          setStatus(body);
+          setWatching(false);
+          clearInterval(timer);
+        }
+      } catch {
+        /* a dropped poll is not a failure — the next one tries again */
+      }
+    }, CHECK_EVERY_MS);
+
+    return () => clearInterval(timer);
+  }, [watching, status.authorised]);
 
   async function check() {
     setBusy("check");
@@ -97,6 +175,7 @@ export default function AuthoriseCard({
       const body = await res.json();
       if (!res.ok) throw new Error(body?.detail ?? `Could not check (${res.status}).`);
       setStatus(body);
+      if (body?.authorised) setWatching(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -171,15 +250,35 @@ export default function AuthoriseCard({
       {opened && !status.authorised && (
         <div className="surface-plain mt-4 rounded-2xl p-4">
           <p className="text-sm">{opened.detail}</p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+
+          {/* ⚠️ THE PAGE IS ALREADY OPEN IN ANOTHER TAB. This used to be the
+              first of two buttons, so approving took three clicks: authorise,
+              open, then tell us you had. It opens itself now, and this link
+              is the way BACK to it — for a blocked popup or a closed tab. */}
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {watching ? (
+              <span className="flex items-center gap-2 text-sm text-dim">
+                <span
+                  className="inline-block h-2 w-2 animate-pulse rounded-full bg-warn"
+                  aria-hidden
+                />
+                Waiting for you to approve it in the other tab…
+              </span>
+            ) : (
+              <span className="text-sm text-dim">
+                Not seeing it? Reopen the page and approve there.
+              </span>
+            )}
             <a
               href={opened.approve_url}
               target="_blank"
               rel="noreferrer"
-              className="btn btn-accent btn-sm"
+              className="a-accent text-sm"
             >
-              Open the approval page →
+              {watching ? "Reopen the approval page →" : "Open the approval page →"}
             </a>
+            {/* Kept as the manual way through: a blocked popup, a watch that
+                timed out, or somebody who simply wants to press something. */}
             <button
               onClick={check}
               disabled={busy !== null}
