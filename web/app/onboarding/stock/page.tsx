@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { taskAfter } from "@/lib/steps";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
 import StepFrame from "../StepFrame";
 import CountStock, { type StockLine } from "./CountStock";
@@ -30,7 +31,9 @@ export default async function StockPage() {
       sku: s.sku,
       // The API supplies the real name now; the old title-cased sku was a
       // stand-in from before it did.
-      name: s.name ?? s.sku.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+      name:
+        s.name ??
+        s.sku.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
       unit: s.unit,
       // An uncounted ingredient starts blank rather than at a confident "0",
       // so nobody saves a shelf full of zeroes by pressing straight through.
@@ -50,7 +53,10 @@ export default async function StockPage() {
       why="Your agent will not sell food you do not have, and will not let you run short before a delivery arrives. This is the number it trusts."
       state={state}
     >
-      <CountStock lines={lines} />
+      <CountStock
+        lines={lines}
+        nextHref={taskAfter(5, state.steps)?.href ?? "/onboarding"}
+      />
     </StepFrame>
   );
 }

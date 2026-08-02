@@ -78,16 +78,23 @@ export default function GoLive({
           </p>
         </div>
 
-        <section className="mt-6">
-          <h2 className="eyebrow">How you pay</h2>
-          <PaymentEmail current={email} />
-          <AuthoriseCard
-            initial={mandate}
-            limitMinor={limitMinor}
-            currency={currency}
-            hasEmail={Boolean(email)}
-          />
-        </section>
+        <details className="group mt-6">
+          <summary className="a-quiet cursor-pointer list-none text-sm">
+            <span className="inline-block transition-transform group-open:rotate-90">
+              ▸
+            </span>{" "}
+            How you pay — email and card approval
+          </summary>
+          <div className="mt-3">
+            <PaymentEmail current={email} />
+            <AuthoriseCard
+              initial={mandate}
+              limitMinor={limitMinor}
+              currency={currency}
+              hasEmail={Boolean(email)}
+            />
+          </div>
+        </details>
 
         <button
           onClick={() => set(true)}
@@ -125,7 +132,9 @@ export default function GoLive({
           {[
             <>
               You are charged{" "}
-              <span className="font-medium text-ink">only after food arrives</span>{" "}
+              <span className="font-medium text-ink">
+                only after food arrives
+              </span>{" "}
               and you have accepted it. Half turns up, you pay for half.
             </>,
             <>
@@ -134,7 +143,9 @@ export default function GoLive({
               text.
             </>,
             <>
-              <span className="font-medium text-ink">Selling needs no card at all.</span>{" "}
+              <span className="font-medium text-ink">
+                Selling needs no card at all.
+              </span>{" "}
               If your kitchen only sells spare food, the money comes to you.
             </>,
           ].map((line, i) => (
@@ -146,24 +157,38 @@ export default function GoLive({
         </ul>
       </section>
 
-      {/* Optional, and it says so. Never a gate. */}
-      <section className="mt-6">
-        <h2 className="eyebrow">If you plan to buy (optional)</h2>
-        <PaymentEmail current={email} />
-        <AuthoriseCard
-          initial={mandate}
-          limitMinor={limitMinor}
-          currency={currency}
-          hasEmail={Boolean(email)}
-        />
-      </section>
+      {/* Optional, and it says so. Never a gate.
+
+          ⚠️ FOLDED, NOT REMOVED, AND STILL NOT BEHIND THE STOCK GATE. The
+          note below at the old line 115 stands: counting your shelf and saying
+          where a payment request should go have nothing to do with each other,
+          and only the BUTTON waits on the count. A disclosure is not a gate —
+          it is open to anyone, at any time, in one click. What it buys is that
+          the screen no longer asks for a card in the same breath as it asks
+          you to make a decision about trading. */}
+      <details className="group mt-6">
+        <summary className="a-quiet cursor-pointer list-none text-sm">
+          <span className="inline-block transition-transform group-open:rotate-90">
+            ▸
+          </span>{" "}
+          If you plan to buy, set up a card (optional)
+        </summary>
+        <div className="mt-3">
+          <PaymentEmail current={email} />
+          <AuthoriseCard
+            initial={mandate}
+            limitMinor={limitMinor}
+            currency={currency}
+            hasEmail={Boolean(email)}
+          />
+        </div>
+      </details>
 
       {!stockCounted ? (
         <div className="mt-8 border-t border-line pt-6">
           <p className="note note-warn">
-            Count your stock before trading for real. Trading on a guessed
-            shelf spends real money on a guess, so this stays switched off
-            until then.
+            Count your stock before trading for real. Trading on a guessed shelf
+            spends real money on a guess, so this stays switched off until then.
           </p>
           <a href="/onboarding/stock" className="btn btn-accent mt-4">
             Count my stock

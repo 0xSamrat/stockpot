@@ -18,7 +18,19 @@ export type StockLine = {
   numbers from scratch is how you get seven numbers nobody checked. Pre-filled
   from the current count, they only change what has drifted.
 */
-export default function CountStock({ lines }: { lines: StockLine[] }) {
+export default function CountStock({
+  lines,
+  nextHref,
+}: {
+  lines: StockLine[];
+  /**
+   * Where finishing this step leads. Saving used to bounce back to the setup
+   * hub, so the flow stopped dead at every step and made you find your own way
+   * on. Computed on the server, which is the only place that knows what is
+   * still outstanding.
+   */
+  nextHref: string;
+}) {
   const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>(
     Object.fromEntries(lines.map((l) => [l.sku, l.qty])),
@@ -79,9 +91,12 @@ export default function CountStock({ lines }: { lines: StockLine[] }) {
         .filter((c) => c.qty !== "" && c.qty !== undefined)
         .map((c) => ({ sku: c.sku, qty: Number(c.qty) }));
 
-      if (counts.length === 0) throw new Error("Put a number against at least one item.");
+      if (counts.length === 0)
+        throw new Error("Put a number against at least one item.");
       if (counts.some((c) => Number.isNaN(c.qty) || c.qty < 0)) {
-        throw new Error("Quantities have to be numbers, and cannot be negative.");
+        throw new Error(
+          "Quantities have to be numbers, and cannot be negative.",
+        );
       }
 
       const res = await fetch("/api/onboarding/stock-count", {
@@ -97,7 +112,7 @@ export default function CountStock({ lines }: { lines: StockLine[] }) {
             : `That did not save (${res.status}).`,
         );
       }
-      router.push("/onboarding");
+      router.push(nextHref);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -144,8 +159,14 @@ export default function CountStock({ lines }: { lines: StockLine[] }) {
 
       <ul className="surface-sunk rows rounded-3xl">
         {lines.map((l) => (
-          <li key={l.sku} className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
-            <label htmlFor={`qty-${l.sku}`} className="min-w-0 flex-1 text-sm font-medium">
+          <li
+            key={l.sku}
+            className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5"
+          >
+            <label
+              htmlFor={`qty-${l.sku}`}
+              className="min-w-0 flex-1 text-sm font-medium"
+            >
               {l.name}
             </label>
             <input
