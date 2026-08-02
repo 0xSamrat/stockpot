@@ -50,8 +50,7 @@ def upgrade() -> None:
     # Carry the old value across rather than stamping the default over it, in
     # case anyone had set one by hand.
     op.execute(
-        "UPDATE restaurants SET deliver_radius_m = radius_m, "
-        "accept_radius_m = radius_m"
+        "UPDATE restaurants SET deliver_radius_m = radius_m, accept_radius_m = radius_m"
     )
     op.drop_column("restaurants", "radius_m")
 

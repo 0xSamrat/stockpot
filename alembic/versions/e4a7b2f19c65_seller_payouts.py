@@ -101,9 +101,7 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint(
-            "amount_minor > 0", name=op.f("ck_payouts_amount_positive")
-        ),
+        sa.CheckConstraint("amount_minor > 0", name=op.f("ck_payouts_amount_positive")),
         sa.CheckConstraint(
             "status IN ('pending', 'paid', 'failed')",
             name=op.f("ck_payouts_status_known"),
@@ -126,9 +124,7 @@ def upgrade() -> None:
     )
 
     # The anti-double-pay column. NULL means still owed.
-    op.add_column(
-        "ledger_entries", sa.Column("payout_id", sa.UUID(), nullable=True)
-    )
+    op.add_column("ledger_entries", sa.Column("payout_id", sa.UUID(), nullable=True))
     op.create_index(
         op.f("ix_ledger_entries_payout_id"),
         "ledger_entries",
