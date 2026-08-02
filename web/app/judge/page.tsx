@@ -90,12 +90,17 @@ export default function JudgePage() {
           <Spark className="h-3.5 w-3.5 text-accent" />
           No account needed — this is the live market
         </div>
+        {/* ⚠️ WAS "You are Judge's Cafe." Nobody outside a competition knows
+            what that means, and this is the screen a stranger meets first.
+            The kitchen is still called Judge's Cafe underneath — judge.py
+            looks it up BY NAME — but nobody has to read that to use it. */}
         <h1 className="display mt-5">
-          You are <span className="text-accent">Judge&apos;s Cafe.</span>
+          What have you <span className="text-accent">run out of?</span>
         </h1>
         <p className="lede mx-auto mt-4 max-w-lg">
-          Tell the market what you have run out of. Six kitchens will decide
-          for themselves whether to help — and tell you why.
+          Type it in plain English. Kitchens near you decide for themselves
+          whether to help — and tell you why, either way. You are borrowing a
+          demo kitchen, so this costs nothing.
         </p>
       </div>
 

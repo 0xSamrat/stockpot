@@ -468,7 +468,15 @@ async def test_state_reports_progress_without_calling_anything_an_error(
     body = (await client.get("/onboarding/state", headers=kitchen["headers"])).json()
 
     steps = {s["step"]: s for s in body["steps"]}
-    assert len(steps) == 8
+
+    # ⚠️ NAMED, NOT COUNTED. This read `len(steps) == 8` and broke the moment
+    # a ninth was added — telling you a number changed, not which step went
+    # missing. Adding one should be free; losing one should fail loudly.
+    assert {1, 2, 4, 5, 6, 7, 8, 9} <= set(steps), "a step disappeared"
+    assert steps[9]["name"].startswith("Where you are"), (
+        "location must stay in the walk-through — it fails OPEN, so hiding it "
+        "lets any kitchen at any distance trade with you"
+    )
     # Only step 1 is a gate.
     assert steps[1]["gate"] is True
     assert all(not s["gate"] for n, s in steps.items() if n != 1)

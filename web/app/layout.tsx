@@ -78,10 +78,10 @@ export default async function RootLayout({
                 The rules
               </Link>
               <Link href="/judge" className="a-quiet">
-                Judge mode
+                Ask the market
               </Link>
               <Link href="/market" className="a-quiet">
-                Market
+                Live market
               </Link>
               <Link href="/onboarding" className="a-quiet">
                 Set up a kitchen

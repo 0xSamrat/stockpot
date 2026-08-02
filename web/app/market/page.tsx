@@ -2,7 +2,7 @@ import { api, type Neighbours } from "@/lib/api";
 import { requireKitchen, serviceHeaders } from "@/lib/session";
 import MarketLive from "./MarketLive";
 
-export const metadata = { title: "The live market" };
+export const metadata = { title: "Live market" };
 export const dynamic = "force-dynamic";
 
 /**
@@ -37,7 +37,7 @@ export default async function MarketPage() {
     <div className="wrap py-8 sm:py-10">
       <div className="mx-auto max-w-3xl">
         <p className="eyebrow">Live</p>
-        <h1 className="h1 mt-1">The market</h1>
+        <h1 className="h1 mt-1">Live market</h1>
         <p className="mt-2 text-dim">
           Six kitchens, trading with each other. Nobody is touching this.
         </p>

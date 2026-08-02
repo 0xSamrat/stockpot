@@ -5,7 +5,6 @@ import {
   api,
   money,
   type OnboardingStep,
-  type KitchenLocation,
   type PayoutAccount,
   type Waste,
 } from "@/lib/api";
@@ -13,7 +12,7 @@ import { requireKitchen, serviceHeaders } from "@/lib/session";
 import RenameKitchen from "./RenameKitchen";
 import { nextTask, PAYMENT_HREF, PAYMENT_STEP, progress, TASKS } from "@/lib/steps";
 
-export const metadata = { title: "Set up your kitchen" };
+export const metadata = { title: "Your kitchen" };
 export const dynamic = "force-dynamic";
 
 /*
@@ -54,10 +53,6 @@ export default async function OnboardingPage() {
   // Best effort, like the waste number above it. A kitchen must still be able
   // to finish setting up when the payouts endpoint is having a bad day.
   const payoutAccount = await api<PayoutAccount>("/payouts/account", {
-    headers: serviceHeaders(user.id),
-  }).catch(() => null);
-
-  const location = await api<KitchenLocation>("/kitchens/location", {
     headers: serviceHeaders(user.id),
   }).catch(() => null);
 
@@ -296,23 +291,6 @@ export default async function OnboardingPage() {
               this is money going out. Neither is in the walk-through, because
               a kitchen that only buys never needs this and a kitchen that only
               sells never needs the card. */}
-          {/* Optional like the two above it, and the thing that makes the
-              distance rules mean anything — so an unset one says so plainly
-              rather than silently letting the whole country bid. */}
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-3.5 sm:flex-nowrap">
-            <dt className="w-full shrink-0 text-sm font-semibold sm:w-36">
-              How far you go
-            </dt>
-            <dd className="min-w-0 flex-1 text-sm text-dim">
-              {location?.located
-                ? `Delivering up to ${(location.deliver_radius_m / 1000).toFixed(0)}km, accepting from up to ${(location.accept_radius_m / 1000).toFixed(0)}km.`
-                : "No location set, so any kitchen can trade with you — however far away."}
-            </dd>
-            <Link href="/onboarding/location" className="a-accent shrink-0 text-sm">
-              {location?.located ? "change" : "set up"}
-            </Link>
-          </div>
-
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-3.5 sm:flex-nowrap">
             <dt className="w-full shrink-0 text-sm font-semibold sm:w-36">
               How you get paid

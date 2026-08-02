@@ -580,6 +580,32 @@ async def state(
             ),
         },
         {
+            "step": 9,
+            "name": "Where you are, and how far you go",
+            # ⚠️ A STEP, NOT AN EXTRA, AND THAT WAS THE MISTAKE.
+            #
+            # It first shipped beside the card and the bank details, on the
+            # reasoning that those are optional too. They genuinely are: a
+            # kitchen that only sells never needs a card, and one that only
+            # buys never needs a payout account. Location is not like that.
+            # EVERY trade needs somebody to drive, so it matters to everyone.
+            #
+            # And it fails OPEN. With no location we cannot judge distance, so
+            # anyone at any distance may trade with you — which made the one
+            # setting that protects an owner from a 200km delivery the one
+            # hidden off the main path. Samrat asked why on 2 Aug and there
+            # was no good answer.
+            "kind": "task",
+            "done": me.lat is not None and me.lng is not None,
+            "gate": False,
+            "detail": (
+                f"Delivering up to {int(me.deliver_radius_m / 1000)}km, "
+                f"accepting from up to {int(me.accept_radius_m / 1000)}km."
+                if me.lat is not None and me.lng is not None
+                else "Not set, so any kitchen can trade with you — however far away."
+            ),
+        },
+        {
             "step": 8,
             "name": "Where to send the payment request",
             # ⚠️ DONE ON THE EMAIL ALONE, deliberately. A card can also be

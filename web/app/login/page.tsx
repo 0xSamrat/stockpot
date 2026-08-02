@@ -70,7 +70,7 @@ function LoginForm() {
           {mode === "in" ? "Welcome back" : "Create your account"}
         </h1>
         <p className="mt-2 text-sm text-dim">
-          You only need this to act as a kitchen. Judge mode works without it.
+          You only need this to run your own kitchen. Asking the market works without it.
         </p>
 
         <form onSubmit={submit} className="mt-6 space-y-4">

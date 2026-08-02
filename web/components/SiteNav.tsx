@@ -19,15 +19,27 @@ import { ArrowRight, Close, Mark, Menu } from "./icons";
   because a menu still covering the page you just asked for is a bug.
 */
 
+/*
+  ⚠️ NAMED FOR A KITCHEN OWNER, NOT FOR A HACKATHON.
+
+  These read "Setup, Market, Handover, Earnings, Judge mode" until 2 Aug.
+  "Handover" is warehouse jargon. "Judge mode" is meaningless to anybody who
+  is not judging a competition — it is the single most useful screen in the
+  product and its name told a restaurant owner nothing.
+
+  The URLs are deliberately unchanged: /judge is on the public allow-list in
+  proxy.ts, scripts/check.sh probes it, and docs/04-DEMO.md walks through it.
+  Renaming a label is free; renaming a route breaks four other things.
+*/
 const APP_LINKS = [
-  { href: "/onboarding", label: "Setup" },
-  { href: "/market", label: "Market" },
-  { href: "/handover", label: "Handover" },
+  { href: "/onboarding", label: "Your kitchen" },
+  { href: "/market", label: "Live market" },
+  { href: "/handover", label: "Deliveries" },
   { href: "/earnings", label: "Earnings" },
-  { href: "/judge", label: "Judge mode" },
+  { href: "/judge", label: "Ask the market" },
 ];
 
-const PUBLIC_LINKS = [{ href: "/judge", label: "Judge mode" }];
+const PUBLIC_LINKS = [{ href: "/judge", label: "Ask the market" }];
 
 export default function SiteNav({
   signedIn,
