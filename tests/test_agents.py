@@ -560,3 +560,79 @@ class TestOnlyKitchensThatCookWithItAreAsked:
         assert empty.id in {t.restaurant_id for t in turns}, (
             "a buyer with nothing on the shelf must still be offered the food"
         )
+
+
+class TestAKitchenIsNotAskedTwiceOnOneListing:
+    """⚠️ THE BUG SAMRAT SPOTTED ON PRODUCTION.
+
+    `tick_once` re-runs a round over every OPEN auction on every tick, which is
+    right — an agent that lost one parcel deserves a look at the next. Applied
+    to the same listing it asked a kitchen that had already bid to decide again
+    every ten seconds, so `agent_decisions` held Cafe Alpha saying "we have
+    enough stock to spare" directly above an abstain on the SAME listing. It
+    reads as an agent changing its mind, and it costs a model call per kitchen
+    per tick.
+    """
+
+    async def test_a_live_bidder_is_not_asked_again(self, db_session, redis, market):
+        listing = await _surplus_listing(db_session, redis, market, days_of_life=1)
+        ids = [r.id for r in market["restaurants"]]
+
+        first = await run_market_round(
+            db_session,
+            redis,
+            RuleDeliberator(),
+            listing_id=listing.id,
+            today=TODAY,
+            restaurant_ids=ids,
+        )
+        bidders = {t.restaurant_id for t in first if t.bid}
+        assert bidders, "need at least one bid for this test to mean anything"
+
+        second = await run_market_round(
+            db_session,
+            redis,
+            RuleDeliberator(),
+            listing_id=listing.id,
+            today=TODAY,
+            restaurant_ids=ids,
+        )
+        asked_again = {t.restaurant_id for t in second}
+        assert not (bidders & asked_again), (
+            "a kitchen holding a live bid was asked to decide all over again"
+        )
+
+    async def test_only_the_live_bidders_drop_out(self, db_session, redis, market):
+        """⚠️ THE EXACT INVARIANT, rather than "somebody abstained".
+
+        This first asserted that an abstaining kitchen gets another look, and
+        failed — in this fixture every kitchen bids, so there was no abstainer
+        and the test was checking its own premise rather than the code. The
+        rule that actually matters is subtractive: round two asks everyone
+        round one asked, MINUS whoever now holds a live bid. Re-looking stays
+        the default; only a standing "yes" is left alone.
+        """
+        listing = await _surplus_listing(db_session, redis, market, days_of_life=1)
+        ids = [r.id for r in market["restaurants"]]
+
+        first = await run_market_round(
+            db_session,
+            redis,
+            RuleDeliberator(),
+            listing_id=listing.id,
+            today=TODAY,
+            restaurant_ids=ids,
+        )
+        asked_first = {t.restaurant_id for t in first}
+        bidders = {t.restaurant_id for t in first if t.bid}
+        assert bidders, "need at least one bid for this test to mean anything"
+
+        second = await run_market_round(
+            db_session,
+            redis,
+            RuleDeliberator(),
+            listing_id=listing.id,
+            today=TODAY,
+            restaurant_ids=ids,
+        )
+        assert {t.restaurant_id for t in second} == asked_first - bidders

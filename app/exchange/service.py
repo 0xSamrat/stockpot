@@ -344,6 +344,9 @@ async def close_listing(
         ListingClosed(
             listing_id=str(listing_id),
             winner_bid_id=result.winner.bid_id if result.winner else None,
+            winner_restaurant_id=(
+                result.winner.restaurant_id if result.winner else None
+            ),
             winning_price_minor=result.winning_price_minor,
             reason=result.reason,
         ),

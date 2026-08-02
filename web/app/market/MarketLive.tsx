@@ -50,6 +50,13 @@ const TONE: Record<string, string> = {
  * and "3.2 km away" is different for each of them — so distance is looked up
  * here, against the viewer's own kitchen, rather than baked into a broadcast.
  */
+/** 10.000 -> 10, 9.800 -> 9.8. Decimal keeps its scale over the wire. */
+function tidyQty(raw: string | null): string {
+  if (!raw) return "";
+  const n = Number(raw);
+  return Number.isFinite(n) ? String(n) : raw;
+}
+
 export type Neighbourhood = Record<
   string,
   { name: string; distance_m: number | null; in_range: boolean }
@@ -233,10 +240,11 @@ function Detail({
         <span className="tabular font-semibold text-ink">
           {money(Number(data.price_minor) || 0, s("currency") ?? "INR")}
         </span>
-        <span>
-          for {s("qty")}
-          {s("unit") ?? ""}
-        </span>
+        {/* ⚠️ "for 10.000" was what this said. The bid event carries no unit
+            (see BidPlaced in app/bus/events.py) and Decimal serialises with
+            its full scale, so a tidy 10kg arrived looking like a machine
+            reading. Trim the zeros and fall back gracefully. */}
+        <span>for {tidyQty(s("qty"))}{s("unit") ?? ""}</span>
         <span className="text-ink">{who?.name ?? "a kitchen"}</span>
         {km && (
           <span className="tabular text-xs text-faint" title="how far the food would travel">
@@ -261,6 +269,20 @@ function Detail({
         {s("unit")} · {s("kind")}
       </p>
     );
+  }
+  if (type === "listing.closed") {
+    const winner = neighbourhood[s("winner_restaurant_id") ?? ""];
+    if (data.winner_bid_id) {
+      return (
+        <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-dim">
+          <span>won at</span>
+          <span className="tabular font-semibold text-go">
+            {money(Number(data.winning_price_minor) || 0, s("currency") ?? "INR")}
+          </span>
+          {winner && <span className="text-ink">{winner.name}</span>}
+        </p>
+      );
+    }
   }
   if (type === "listing.closed") {
     return (

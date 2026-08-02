@@ -38,7 +38,7 @@ from app.bus import Envelope, EventType
 from app.exchange import service as exchange_service
 from app.exchange.bidding import ListingKind
 from app.exchange.state import ListingStatus
-from app.models import AgentDecision, Item, Listing, Restaurant
+from app.models import AgentDecision, Bid, Item, Listing, Restaurant
 from app.observability import trace
 
 log = structlog.get_logger("app.agents.runner")
@@ -484,8 +484,38 @@ async def run_market_round(
     poster = await session.get(Restaurant, listing.restaurant_id)
     poster_sells = ListingKind(listing.kind) is ListingKind.SURPLUS
 
+    # ⚠️ AND NOT ANYONE WHO HAS ALREADY SAID YES.
+    #
+    # `tick_once` re-runs a round over EVERY open auction on every tick, which
+    # is right — an agent that lost one parcel should get a look at the next.
+    # But applied to the SAME listing it asks a kitchen that has already bid
+    # to decide all over again, every ten seconds until the auction closes.
+    #
+    # Two things go wrong. It burns a model call per kitchen per tick, so a
+    # thirty-second auction costs three times what it should. And the second
+    # answer is recorded next to the first, so `agent_decisions` shows a
+    # kitchen bidding and then apparently changing its mind — Cafe Alpha
+    # "we have enough stock to spare" sitting directly above an abstain, on
+    # the same listing. That reads as a broken agent to anyone looking.
+    #
+    # A live bid IS the decision. Leave it standing. If it is superseded or
+    # the auction reopens, the kitchen is a candidate again.
+    already_bidding = set(
+        (
+            await session.execute(
+                select(Bid.restaurant_id).where(
+                    Bid.listing_id == listing_id, Bid.status == "live"
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
     ids: list[uuid.UUID] = []
     for r in candidates:
+        if r.id in already_bidding:
+            continue
         # Named rather than nested, because a clever one-liner here would put
         # the buyer's radius on the seller and nobody would ever spot it.
         if poster_sells:

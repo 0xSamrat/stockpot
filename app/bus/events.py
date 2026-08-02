@@ -57,6 +57,12 @@ class BidPlaced(Event):
 class ListingClosed(Event):
     listing_id: str
     winner_bid_id: str | None
+    # ⚠️ WHO won, not just which bid. The market screen had the price and a bid
+    # id — nothing it could turn into a name — so a closed auction read "won at
+    # ₹1,458.86" with no idea by whom, three rows under a bid that named the
+    # kitchen. The id is not private: the same screen already names every
+    # bidder as they arrive.
+    winner_restaurant_id: str | None = None
     winning_price_minor: int | None
     reason: str  # cleared | no_bids | cancelled
 
