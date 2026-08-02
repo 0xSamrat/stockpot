@@ -55,7 +55,14 @@ function plain(detail: unknown): string {
   return raw;
 }
 
-export default function HandoverClient({ trades }: { trades: Trade[] }) {
+export default function HandoverClient({
+  trades,
+  demo = false,
+}: {
+  trades: Trade[];
+  /** These are the sample kitchens' trades, not yours. See handover/page.tsx. */
+  demo?: boolean;
+}) {
   const [listingId, setListingId] = useState(trades[0]?.listing_id ?? "");
   const [state, setState] = useState<Fulfilment | null>(null);
   const [seller, setSeller] = useState("");
@@ -249,7 +256,30 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
 
   return (
     <div className="mt-6">
-      <div className="surface p-4 sm:p-5">
+      {/* ⚠️ SAY WHOSE MONEY THIS IS, BEFORE SOMEBODY GOES LOOKING FOR IT.
+          Driving a delivery between two sample cafés works exactly as it
+          should — and then the earnings page is empty, because the money went
+          to Cafe Bravo. Both screens were right and the pair of them was
+          baffling. One sentence fixes it. */}
+      {demo && (
+        <div className="note note-warn rounded-3xl p-5">
+          <p className="font-semibold">
+            These are the sample kitchens&apos; deliveries, not yours
+          </p>
+          <p className="mt-1.5 leading-relaxed text-dim">
+            You have not won a trade yet, so this is showing the demo cafés so
+            you can walk the whole thing through. It is completely real — the
+            codes, the card, the ledger — but the money goes to the café that
+            sold the food, so it will NOT appear on your earnings page. Win an
+            auction and your own delivery replaces this.
+          </p>
+          <a href="/market" className="btn btn-quiet btn-sm mt-3">
+            Go and win one
+          </a>
+        </div>
+      )}
+
+      <div className={`surface p-4 sm:p-5 ${demo ? "mt-5" : ""}`}>
         <div className="flex flex-wrap items-center gap-3">
           <label htmlFor="trade" className="eyebrow">
             Trade

@@ -1,5 +1,5 @@
 import { api, type Trade } from "@/lib/api";
-import { requireKitchen } from "@/lib/session";
+import { requireKitchen, serviceHeaders } from "@/lib/session";
 import HandoverClient from "./HandoverClient";
 
 export const metadata = { title: "Deliveries" };
@@ -9,25 +9,37 @@ export const dynamic = "force-dynamic";
  * Beat 4. The trade list is fetched on the server; the interaction is a
  * client island so the API key is never shipped to the browser.
  *
- * ⚠️ THIS SCREEN IS STILL THE DEMO CONSOLE, NOT A PER-ACCOUNT PAGE.
+ * ⚠️ YOUR OWN TRADES FIRST. THE DEMO KITCHENS ONLY IF YOU HAVE NONE.
  *
- * It lists trades for whatever kitchen `STOCKPOT_API_KEY` belongs to, and
- * with DEMO_MODE on it drives BOTH sides of a handover from one browser —
- * which is the only way to show buyer and seller in a single take.
+ * This used to fetch with `STOCKPOT_API_KEY` unconditionally, so it always
+ * showed the DEMO kitchen's trades no matter who was signed in. You could then
+ * drive a whole delivery between two sample cafés, charge a card, and find
+ * your own earnings page empty — because the money had gone to Cafe Bravo,
+ * which is not you. Nothing on either screen said so. That cost a real hour on
+ * 3 Aug and it read as a broken earnings page rather than as two screens about
+ * two different kitchens.
  *
- * So a signed-in stranger who got here would be looking at the demo
- * kitchen's trades. `requireKitchen()` below keeps them out of it, but the
- * real fix is to fetch with `serviceHeaders(user.id)` like /market does, once
- * the demo no longer needs one browser to play both parties. Recorded in
- * docs/05-RISKS.md so it is not discovered by a judge instead.
+ * So: ask for the signed-in kitchen's trades first, the way /market does. If
+ * it has any, those are what you see and the money lands where you expect.
+ * Only when it has none does the demo console appear — and then it says
+ * plainly whose trades they are and where the money goes.
  */
 export default async function HandoverPage() {
-  await requireKitchen();
+  const { user } = await requireKitchen();
 
   let trades: Trade[] = [];
+  let demo = false;
   let error: string | null = null;
   try {
-    trades = await api<Trade[]>("/fulfilment");
+    trades = await api<Trade[]>("/fulfilment", {
+      headers: serviceHeaders(user.id),
+    });
+    if (trades.length === 0) {
+      // Nothing of your own yet. Fall back to the sample kitchens so the
+      // screen can still be walked through — clearly labelled as theirs.
+      trades = await api<Trade[]>("/fulfilment");
+      demo = trades.length > 0;
+    }
   } catch (err) {
     error = err instanceof Error ? err.message : "Could not load trades.";
   }
@@ -55,7 +67,7 @@ export default async function HandoverPage() {
       {error ? (
         <p className="note note-bad mt-6">{error}</p>
       ) : (
-        <HandoverClient trades={trades} />
+        <HandoverClient trades={trades} demo={demo} />
       )}
     </div>
   );

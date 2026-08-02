@@ -646,6 +646,42 @@ If anyone ever makes this data look real — dropping the label, or recording it
 as a Square connection — the write-up's claim about what is real stops being
 true. That is the one thing this project must not do.
 
+## The deliveries screen is per-account now, with a demo fallback
+
+It used to fetch with `STOCKPOT_API_KEY` unconditionally, so it showed the DEMO
+kitchen's trades whoever was signed in. You could drive a whole delivery
+between two sample cafés, charge a card, and find your own earnings page empty
+— because the money went to Cafe Bravo, which is not you. Both screens were
+correct and the pair of them was baffling. It cost an hour on 3 Aug and read as
+a broken earnings page.
+
+It now asks for the signed-in kitchen's own trades first. Only when there are
+none does the demo console appear, and then it says whose trades they are and
+that the money will not reach your earnings.
+
+**Not exercised end to end:** the fallback branch itself. Every account in the
+local database already has trades of its own, so the demo path did not trigger
+during testing. It is a `trades.length === 0` guard and it type-checks; a brand
+new signup is the case that would prove it.
+
+## ⚠️ A rare order-dependent test failure, not yet explained
+
+`test_a_lot_too_big_for_one_buyer_is_split_and_clears` failed once in roughly
+fifty full-suite runs on 3 Aug. It passed 25 runs on its own, 8 runs of its own
+file, and every other full-suite run — so it is cross-test pollution surfacing
+under a particular random ordering, not a broken test.
+
+The likeliest suspect is its last assertion, `len(set(winners)) > 1`: which
+kitchen wins each parcel turns on tie-breaks, and a fixture leaking state from
+an earlier test could let one kitchen sweep every parcel. That is a guess. It
+has not been reproduced, so nothing has been changed on the strength of it —
+editing a test you cannot make fail is how a real bug gets papered over.
+
+What would settle it: run the suite with `-p no:randomly` to confirm it never
+fails in file order, then bisect with `--randomly-seed=<seed>` from a failing
+run. The seed is printed at the top of every run and was not captured this
+time.
+
 ## What we did NOT use
 
 **LangGraph.** It would have meant rewriting `app/agents/runner.py` as a graph
