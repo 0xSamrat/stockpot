@@ -40,10 +40,20 @@ bugs do.**
       `tests/fixtures/prava/payment-result-SUCCESS.json`.
       **INR works end to end** — the currency risk (R4) is dead.
       ⚠️ Rehearsal burns cards: rotate them, keep 2 fresh for the recording.
-- [ ] **P0-03** **Ask Prava on Discord: can my sellers receive payouts,
+- [x] **P0-03** **Ask Prava on Discord: can my sellers receive payouts,
       or do I settle centrally through one merchant account I control?**
       Write the answer into `docs/05-RISKS.md`. Everything downstream
       depends on it. (do this FIRST, it has latency)
+      *Answered 29 Jul by Discord — "Prava isn't P2P" — and then **PROVED
+      first-hand on 2 Aug**, because a Discord answer is exactly what R8 caught
+      being wrong. `scripts/probe-prava-payouts.py` calls the live sandbox with
+      our working key: every outbound-money route (`payouts`, `transfers`,
+      `disbursements`, `beneficiaries`, `withdrawals`, `refunds`, `splits`,
+      `balance`, …) returns the SAME 404 as a deliberately nonsensical control
+      path, in a run where `/v1/mandates` returns 200. `/v1/cards` and
+      `/v1/merchants` return 401 — real routes, wrong key kind, and neither is
+      a payout. **There is no way to push money out of Prava.** Settlement is
+      central; seller payouts ride our own rail. See R1.*
 - [ ] **P0-04** Request Linq and Senso API keys. Register for NANDA.
       (30 min)
 - [ ] **P0-05** Confirm WebAuthn/passkey works in the browser you will
