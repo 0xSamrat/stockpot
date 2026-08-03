@@ -148,6 +148,14 @@ when the shortage is posted — so the ceiling exists before bidding starts.
 
 ---
 
+## "The problem it solves" field
+
+Devfolio asks for this separately from the description. It is written up in
+`docs/09-PROBLEM-IT-SOLVES.md`, with the same retype-it-first warning and the
+three images to attach.
+
+---
+
 ## Screenshots — first one becomes the cover
 
 1. **Live market with bids landing**, names and "5.1 km away" visible — cover,
