@@ -66,3 +66,27 @@ Throughout, the app reports **which** client actually ran — real or fixture. A
 And the unglamorous parts, which are most of it: empty screens say what to do next instead of showing three zeros, errors are written for a cook rather than a developer ("this demo's keys have gone stale" beats "401 X-API-Key required"), and every screen works in light and dark, on a phone.
 
 The test we held ourselves to: could someone who has never seen this finish a delivery without being told how?
+
+
+---
+
+# 4. "Best Visa Intelligent Commerce Implementation"  (2046 characters)
+
+> Overlaps section 2 by design — same product. This one is aimed at the
+> CREDENTIAL (no card number, consent once, network-enforced cap); section 2 is
+> aimed at how we used the Prava SDK. If you submit to both, drop the
+> partial-capture and idempotency paragraphs from ONE of them.
+
+**We never touch a card number.** Not stored, not logged, not held in memory. The card stays with Visa. What our app holds is a mandate — a credential that says "this agent may spend up to this much, on this trade" — and that is the only thing an agent ever gets near. That is the whole point of Intelligent Commerce, and it is why an owner can let software spend without handing software their card.
+
+**The human consents once, with a fingerprint.** One passkey approval on their own phone sets a ceiling. No card typed into our site, no card on our server, nothing for us to leak.
+
+**The ceiling exists before any bidding starts.** The mandate is created the moment a shortage is posted — not at checkout. So an agent can never bid into a limit that does not exist yet, and there is no window where it is negotiating without a cap already in force.
+
+**The refusal comes from Visa, not from us.** When settlement is attempted above the cap, `THRESHOLD_EXCEEDED` comes back from the network. Our code is not the thing saying no. That matters: a bug of ours, or an agent that has been talked into something stupid, still physically cannot overspend. Every other safety rail in this product is ours and could be wrong. This one isn't.
+
+**One credential, many trades, partial amounts.** Ordered 15kg, only 12kg usable — settle 12. One ₹1,400 approval took ₹1,120, then ₹200 later, and stayed live throughout. We had to prove that last part ourselves: Prava's support told us a mandate dies after one charge, and it doesn't — `max_charges` silently defaults to 1.
+
+**And settlement is idempotent.** Charges are keyed on the listing and the delivery confirmation, enforced by a database constraint. Retry a timed-out call and it goes back with the same Prava key, so it's safe at their end too. Press the button twice and the second press moves nothing and says so.
+
+The app also always reports which client actually ran — real network or recorded fixture. A demo that narrates a real payment while quietly faking one is the worst thing we could ship.
