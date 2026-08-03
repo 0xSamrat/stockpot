@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" role="img" aria-label="Stockpot">
+  <title>Stockpot</title>
+  <!--
+    The same mark as `Mark` in web/components/icons.tsx, scaled from its 32px
+    viewBox to 600. Deliberately not redrawn: a logo that differs from the one
+    in the app's own header is two logos.
+
+    Geometry is the 32px original multiplied by 18.75. Stroke included — a
+    stroke that does not scale with the artwork is the usual way a mark ends up
+    looking spindly at size.
+  -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5b52f0" />
+      <stop offset="1" stop-color="#4338ca" />
+    </linearGradient>
+  </defs>
+
+  <rect width="600" height="600" rx="187.5" fill="url(#tile)" />
+  <path
+    d="M168.75 243.75h262.5M206.25 243.75v131.25a56.25 56.25 0 0 0 56.25 56.25h75a56.25 56.25 0 0 0 56.25-56.25V243.75M393.75 281.25h28.125a37.5 37.5 0 0 1 0 75H393.75M253.125 187.5c0-28.125 18.75-37.5 18.75-56.25M328.125 187.5c0-28.125 18.75-37.5 18.75-56.25"
+    stroke="#ffffff"
+    stroke-width="33.75"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+  />
+</svg>
