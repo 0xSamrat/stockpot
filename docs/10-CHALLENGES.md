@@ -111,3 +111,26 @@ When an auction opens, each kitchen's agent runs a `deliberate` step on gpt-4o-m
 **And the model is never the last line of defence.** Above the owner's spending limit, a human is asked by text. Above the card's ceiling, Visa itself refuses. So the model is trusted with judgement and nothing else — which is, we think, the honest place to put an LLM in a system that spends real money.
 
 Live in production, deciding real auctions, right now.
+
+
+---
+
+# 6. Linq / iMessage Agent  (1937 characters)
+
+> No overlap with the payments or OpenAI sections.
+
+**iMessage isn't a notification channel here. It's the control surface.**
+
+Kitchen owners don't sit at a dashboard — they're on a line at 7pm. So when an agent wants to spend more than its owner allowed, it doesn't queue a notification. It texts them: *"Your agent wants to buy 5kg of Paneer for ₹1,321. That's above your ₹1,000 limit, so it needs you."* They press and hold, tap 👍, and the trade goes through. They never open the app.
+
+**We wrote for the medium, not just to it.**
+
+- **Tapbacks where they exist, words where they don't.** iMessage gets "press and hold, tap 👍". RCS and SMS get "reply YES or NO" — because telling an Android owner to tap a reaction their phone can't send is telling them to do nothing. The wording narrows to the transport; what we *accept* stays wide: a tapback, a typed YES, or a 👍 sent as an ordinary message all work.
+- **One question at a time.** This one cost us. A bare "YES" has no subject — if two approvals are outstanding, the owner cannot say which they meant, and we can only guess. So an agent now holds one open question per owner and the rest wait. We shipped the wrong version first and a real phone got the same question four times in one second.
+- **A replayed tapback approves exactly once.** Linq retries for 25 minutes, so idempotency isn't optional.
+
+**Consent is inbound-first.** We can only ever text a handle that has texted us. A phone is bound to a kitchen by a six-character code the owner reads off their own screen — so we know *which* kitchen, rather than guessing. A wrong code binds nothing, three wrong guesses lock it, and STOP works.
+
+**And messaging can never break a trade.** Every send is wrapped: if Linq is down, rate-limited, or nobody has texted us, the auction still clears and the food still moves. The screen just misses a line.
+
+Delivery codes, "sold", "on its way", and "paid" all arrive the same way — on the one app a restaurant owner already has open.
