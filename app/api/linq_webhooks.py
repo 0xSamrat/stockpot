@@ -295,6 +295,32 @@ async def _bind(
             contact.chat_id = chat_id
         if service and not contact.service:
             contact.service = service
+
+        # ⚠️ A CODE MUST STILL BE ABLE TO MOVE THIS PHONE.
+        #
+        # This used to return here, before ever reading the message. So a
+        # handle belonged permanently to the first kitchen that claimed it, and
+        # somebody linking the same phone to a second kitchen texted their code
+        # into silence — not refused with a reason, which would at least have
+        # been visible on screen. Ignored, while the setup page waited for ever.
+        #
+        # A linking code is explicit consent naming one kitchen, readable only
+        # from that kitchen's own screen. That is the same bar the first link
+        # had to clear, so honouring it here is no weaker than the original
+        # binding. A wrong or expired code moves nothing: taking an owner's
+        # alerts away over a typo would be far worse than refusing.
+        moved = None
+        if (code := linking.extract_code(text)) is not None:
+            moved = await linking.redeem(session, code=code, handle=handle)
+        if moved is not None and moved != contact.restaurant_id:
+            log.info(
+                "linking.moved",
+                handle=_redact(handle),
+                to_restaurant=str(moved),
+            )
+            contact.restaurant_id = moved
+            contact.verified_at = _now()
+
         await session.flush()
         return contact
 
