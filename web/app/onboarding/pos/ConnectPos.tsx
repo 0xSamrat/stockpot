@@ -27,6 +27,7 @@ export default function ConnectPos({
   connected,
   lastSyncedAt,
   nextHref,
+  demoToken,
 }: {
   /** The provider already connected, if any. */
   connected: string | null;
@@ -39,6 +40,21 @@ export default function ConnectPos({
    * to work out your own next move.
    */
   nextHref: string;
+  /**
+   * A shared Square SANDBOX token, offered so somebody with no Square account
+   * can still get through setup — a judge, mostly.
+   *
+   * ⚠️ IT COMES FROM THE ENVIRONMENT, NEVER FROM THE REPO. Unlike the Prava
+   * test card next door, this is not a published vendor value — it is a real
+   * OAuth token for a real sandbox account, and this repository is public.
+   * `SQUARE_DEMO_TOKEN` keeps it out of git history and lets it be rotated
+   * without a commit. Unset, this whole block does not render.
+   *
+   * ⚠️ IT IS SHARED, so everyone who uses it writes into the SAME Square
+   * account. Sample sales gives each person their own clean data, which is why
+   * that is still offered first for anyone who just wants to look around.
+   */
+  demoToken?: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"square" | "sample" | null>(null);
@@ -135,6 +151,29 @@ export default function ConnectPos({
           autoComplete="off"
           className="field mt-3 font-mono text-sm"
         />
+        {demoToken && !token && (
+          <div className="note note-warn mt-3 rounded-2xl p-4">
+            <p className="text-sm font-semibold">
+              No Square account? Use our sandbox one.
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-dim">
+              A shared test account with real Square data in it. Nothing here is
+              real money. Everyone using it shares the same sales — for your own
+              clean data, use sample sales below instead.
+            </p>
+            <button
+              onClick={() => setToken(demoToken)}
+              className="btn btn-quiet btn-sm mt-3 max-w-full"
+            >
+              <span className="truncate font-mono text-xs">
+                {demoToken.slice(0, 12)}…{demoToken.slice(-4)}
+              </span>
+            </button>
+            <p className="mt-2 text-xs text-faint">
+              Tap to fill it in, then press Connect Square.
+            </p>
+          </div>
+        )}
         <button
           onClick={() => connect("square")}
           disabled={busy !== null || token.trim() === ""}

@@ -27,6 +27,9 @@ export default async function ConnectPosPage() {
         connected={step?.done ? (step.detail ?? null) : null}
         lastSyncedAt={step?.last_synced_at}
         nextHref={taskAfter(1, state.steps)?.href ?? "/onboarding"}
+        // Read on the server, so the value lives in the environment rather
+        // than in this public repository. Unset -> the offer does not render.
+        demoToken={process.env.SQUARE_DEMO_TOKEN}
       />
     </StepFrame>
   );
