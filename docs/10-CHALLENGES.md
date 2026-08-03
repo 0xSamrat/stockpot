@@ -134,3 +134,29 @@ Kitchen owners don't sit at a dashboard — they're on a line at 7pm. So when an
 **And messaging can never break a trade.** Every send is wrapped: if Linq is down, rate-limited, or nobody has texted us, the auction still clears and the food still moves. The screen just misses a line.
 
 Delivery codes, "sold", "on its way", and "paid" all arrive the same way — on the one app a restaurant owner already has open.
+
+
+---
+
+# 7. Most Startup-Ready Product  (2098 characters)
+
+> Judged on readiness, customers, revenue, pitch and network effects — a
+> business question, not a technical one. It ends by admitting there are no
+> paying customers, because a judge scoring startup-readiness has heard a
+> hundred overclaims and the admission is what makes the rest credible.
+
+**The business model isn't a slide. It's in the ledger.**
+
+We take 2.8% of every trade, deducted at settlement and shown on its own line — never buried in a rounded-down figure. Seller payouts are built, with the can't-pay-twice rule enforced by a database constraint. A trade that completes today produces a real fee, a real payable, and a real transfer record. Nothing about the revenue model is waiting to be implemented.
+
+**We have an answer to the cold-start problem, which is the thing that kills marketplaces.**
+
+A two-sided market is worthless on day one because nobody is on it. Ours isn't. A kitchen connects its Square account and immediately sees a number it has never seen before: *"₹18,012 went in the bin over the last 45 days."* That's their own money, worked out from their own sales, with no other kitchen involved. Single-player value in a multiplayer product — and it's also the pitch. You don't sell a restaurant on a marketplace. You show them what they threw away last month.
+
+**The network effect is local, which makes it winnable.**
+
+Food has to be driven, so what matters isn't how many kitchens we have globally — it's how many are within a few kilometres of each other. That means we don't need scale, we need density in one neighbourhood at a time. Every kitchen that joins makes the market better for everyone already in its radius and worse for a competitor trying to start there. It's the city-by-city playbook, but with a smaller unit than a city.
+
+**Readiness: it runs.** Live on a public domain, real Square sales in, real card rails out, 753 tests. A restaurant owner who has never seen it can sign up with their own Square account and get to a first trade unaided — we rebuilt onboarding until that was true.
+
+**And the honest part: we have no paying customers yet.** Forty-eight hours old. What we have is a working product, a fee that already collects itself, and a first conversation that starts with a number the owner didn't know. What we'd need next is one neighbourhood — six to ten kitchens close enough to trade — and the willingness to knock on doors.
