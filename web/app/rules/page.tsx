@@ -365,6 +365,15 @@ export default function RulesPage() {
               </dd>
             </div>
             <div className="py-3.5">
+              <dt className="font-medium">A cash-out is sent by a human</dt>
+              <dd className="mt-1 text-sm leading-relaxed text-dim">
+                Prava cannot pay a third party, so nothing pays you
+                automatically. What you are owed is tracked to the paisa;
+                the transfer itself is made by a person, who records the
+                reference against it.
+              </dd>
+            </div>
+            <div className="py-3.5">
               <dt className="font-medium">No reputation score yet</dt>
               <dd className="mt-1 text-sm leading-relaxed text-dim">
                 A kitchen that lets you down does not yet carry that record

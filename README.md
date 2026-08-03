@@ -48,7 +48,7 @@ flowchart LR
     G --> H[Owner approves by text<br/>if over their limit]
     H --> I[Delivery code<br/>read out in person]
     I --> J[Charge for what ARRIVED<br/>cap enforced by Visa]
-    J --> K[Seller paid out<br/>minus 2.8%]
+    J --> K[Seller earns<br/>minus 2.8%<br/>cash-out paid by hand]
 ```
 
 One end-to-end journey, as a judge would walk it:
@@ -57,13 +57,16 @@ One end-to-end journey, as a judge would walk it:
 2. **The agent works out your daily usage** from what you actually sold, through a recipe map.
 3. **It spots a problem** — food that will spoil, or stock that runs out before a delivery
    arrives — and opens an auction.
-4. **Kitchens nearby decide for themselves.** Each one asks its own books three questions
-   before answering, and each explains its answer — *including the refusals*.
+4. **Kitchens nearby decide for themselves.** Each can question its own books before
+   answering — how fast it would get through the lot, whether the price is fair, whether
+   selling would leave it short — and each explains its answer, *including the refusals*.
 5. **Over your spending limit?** Your phone buzzes. 👍 approves it. Nothing happens until you
    answer, and if you never do, the auction closes normally.
 6. **The buyer reads a 6-letter code to the driver.** Three wrong tries and it locks.
 7. **The buyer says what turned up.** 12kg of a 15kg order? The card is charged for 12.
-8. **The seller is paid out**, minus a 2.8% platform fee.
+8. **The seller's earnings appear straight away**, minus a 2.8% platform fee, and can be
+   cashed out. Prava cannot pay a third party — we probed every plausible route and they all
+   404 — so **a person at Stockpot makes the bank transfer** and records the reference.
 
 ---
 
@@ -77,10 +80,17 @@ real versus generated rows straight from the database, rather than claiming it o
 - **Square** — the menu is pushed into each sandbox catalog and read back; today's sales are
   created through the Orders API and paid. Connecting a token pulls your real catalog and
   orders.
-- **Prava / Visa** — real sandbox mandates on real Visa credentials. The cap is enforced by
-  the network, not by our code: an over-cap charge returns `THRESHOLD_EXCEEDED`.
+- **Prava / Visa** — real sandbox mandates on real Visa credentials. Visa itself refuses an
+  over-cap charge: HTTP 200, `errorCode: DECLINED`, *"Total amount 1600.00 exceeds threshold
+  1400.00"* — recorded in
+  [`tests/fixtures/prava/mandate-charge-REAL.json`](tests/fixtures/prava/mandate-charge-REAL.json).
+  In normal use our own code refuses first, deliberately, rather than spend a network call
+  proving what Visa would say anyway.
 - **Linq** — real iMessage/SMS. A 👍 tapback arrives as a signed webhook and approves a trade.
-- **OpenAI** — every agent decision is a real model call (`gpt-4o-mini`, tool-calling).
+- **OpenAI** — agent decisions are real model calls (`gpt-4o-mini`). The deployment runs
+  `AGENT_MODE=tools`, so the agent asks its checks out loud. The code default is `single`
+  (one call), and with no key at all it falls back to the rules engine — which every audit
+  row records.
 
 **Not real, and why:**
 
@@ -104,6 +114,8 @@ Things people reasonably assume are here, and are not. Also on
 - **One country, one currency.**
 - **No reputation score yet.**
 - **We do not check your bank details.**
+- **A cash-out is sent by a human.** Prava cannot pay a third party, so the transfer is made
+  by hand and the reference recorded. The ledger is real; the rail is a person.
 
 ---
 
@@ -114,11 +126,11 @@ Not API glue. These are the bits worth reading:
 | The problem | Where |
 |---|---|
 | **A charge must never fire twice.** The row is written `pending` *before* any network call, keyed on `stockpot:{listing_id}:{delivery_id}`. On conflict it branches on the existing status — a Prava timeout that left a `pending` row must retry, not report success. | [`app/settlement/service.py`](app/settlement/service.py) |
-| **The cap must be enforced by the network, not by us.** The owner approves a ceiling with a passkey — during setup, or the first time a trade needs paying. An over-cap charge is refused by Visa, not by our code: `THRESHOLD_EXCEEDED`. Proven against a live mandate. | [`app/settlement/service.py`](app/settlement/service.py) |
+| **A ceiling the network enforces.** The owner approves it with one passkey — at setup, or on the trade before the charge fires. Proven against a live mandate: ₹1,600 against a ₹1,400 cap came back *"Total amount 1600.00 exceeds threshold 1400.00"*. We also refuse over-cap locally first, so the audit row exists without spending a network call. | [`app/settlement/service.py`](app/settlement/service.py) |
 | **The model must never do arithmetic.** Agents choose *which* question to ask; Python supplies every number. Three tools, none of which accept a single parameter from the model. | [`app/agents/tools.py`](app/agents/tools.py) |
 | **The exchange is deterministic.** No LLM call ever runs inside it. Agents decide; the exchange clears. | [`app/exchange/`](app/exchange/) |
 | **Roles are the whole mechanism.** If a buyer could verify their own code, the handover proves nothing. If a seller could inspect, they would accept their own delivery in full. Both enforced, both tested. | [`app/api/fulfilment.py`](app/api/fulfilment.py) |
-| **Usage must be averaged over the days you actually have.** A flat 14-day divisor made a kitchen with one day of real sales look 14× emptier than it was — so nothing was ever short and everything looked like surplus. | [`app/brain/store.py`](app/brain/store.py) |
+| **Usage must be averaged over the days you actually have.** A flat 14-day divisor made a kitchen with one day of real sales look like it used a fourteenth of what it really did — so its stock read as 14× more days of cover, nothing was ever short, and everything looked like surplus. | [`app/brain/store.py`](app/brain/store.py) |
 
 ---
 
@@ -135,13 +147,16 @@ Not API glue. These are the bits worth reading:
 
 ## Run it yourself
 
-**Needs:** Docker, [uv](https://docs.astral.sh/uv/), Node 20+.
+**Needs:** Docker, [uv](https://docs.astral.sh/uv/), Node 20.9+ (Next.js 16's floor).
 
 ```bash
 git clone https://github.com/0xSamrat/stockpot.git && cd stockpot
-cp .env.dev.example .env  # local Postgres + Redis; no vendor keys required
-make demo                 # terminal 1 — db, migrations, seed, API on :8000
-make web                  # terminal 2 — Next.js on :3000
+cp .env.dev.example .env
+uv run python -m app.security.crypto   # paste the key into ENCRYPTION_KEY= in .env
+
+make demo          # terminal 1 — db, migrations, seed, API on :8000
+make web-install   # terminal 2, first time only
+make web           # terminal 2 — Next.js on :3000
 ```
 
 Then open **http://localhost:3000/judge** and type *"I just ran out of paneer"*.
@@ -173,7 +188,10 @@ $ ./scripts/check.sh
 $ curl -X POST https://stockpot-api.fly.dev/judge/shortage \
     -H 'Content-Type: application/json' -d '{"text":"I just ran out of paneer"}'
 
-  considered = 6    bids = 3
+  considered = 4    bids = 3
+
+# 4, not 6: six kitchens, minus the one doing the asking,
+# minus Cafe Echo at 128km — outside every delivery radius.
 ```
 
 Every pre-flight check exists because that exact thing broke once during a real run — a stale
