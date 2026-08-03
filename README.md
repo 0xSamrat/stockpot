@@ -11,9 +11,9 @@ Built for the **Agentic Commerce Hackathon**, 31 July – 2 August 2026.
 | | |
 |---|---|
 | 🎥 **Demo video** | [youtube.com/watch?v=Yn1AWKZG674](https://www.youtube.com/watch?v=Yn1AWKZG674) |
-| 🌐 **Live** | [stockpot.vercel.app](https://stockpot.vercel.app) · API [stockpot-api.fly.dev](https://stockpot-api.fly.dev/health) |
-| 🧪 **Try it with no account** | [**/judge**](https://stockpot.vercel.app/judge) — type *"I just ran out of paneer"* |
-| 📜 **Every rule in plain English** | [/rules](https://stockpot.vercel.app/rules), including what is **not** built |
+| 🌐 **Live** | [getstockpot.shop](https://getstockpot.shop) · API [stockpot-api.fly.dev](https://stockpot-api.fly.dev/health) |
+| 🧪 **Try it with no account** | [**/judge**](https://getstockpot.shop/judge) — type *"I just ran out of paneer"* |
+| 📜 **Every rule in plain English** | [/rules](https://getstockpot.shop/rules), including what is **not** built |
 
 <!-- Drop a screenshot or GIF of the live market here — judges spend ~4 minutes
      on a project, and a GIF autoplays on GitHub where a video link does not.
@@ -108,7 +108,7 @@ Both limits are recorded in [`docs/05-RISKS.md`](docs/05-RISKS.md) with the exac
 ## Not built yet
 
 Things people reasonably assume are here, and are not. Also on
-[/rules](https://stockpot.vercel.app/rules), because a judge should find this without digging.
+[/rules](https://getstockpot.shop/rules), because a judge should find this without digging.
 
 - **Nobody moves the food but a person.** No courier, no tracking, no route. Someone drives.
 - **One country, one currency.**
@@ -184,15 +184,20 @@ $ ./scripts/check.sh
 12 passed, 0 failed
 ```
 
+Judge mode, live, right now — no account, no clone:
+
 ```
-$ curl -X POST https://stockpot-api.fly.dev/judge/shortage \
+$ curl -X POST https://getstockpot.shop/api/judge \
     -H 'Content-Type: application/json' -d '{"text":"I just ran out of paneer"}'
 
-  considered = 4    bids = 3
-
-# 4, not 6: six kitchens, minus the one doing the asking,
-# minus Cafe Echo at 128km — outside every delivery radius.
+  Paneer 8.9kg — 6 considered, 3 bid
+    pass  Judge's Cafe   "Selling would leave us short before the replacement arrives"
+    BID   Cafe Alpha     "We've got plenty of paneer left after the sale…"
+    BID   Cafe Delta     "We have enough paneer to sell without running short…"
 ```
+
+The refusals are the point. Cafe Echo is not in that list at all — it is 128 km away, outside
+every delivery radius, so the market never asked it.
 
 Every pre-flight check exists because that exact thing broke once during a real run — a stale
 tunnel, an expired API key, the agent silently running in the wrong mode.
