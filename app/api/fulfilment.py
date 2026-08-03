@@ -117,9 +117,46 @@ async def _parties(
     return listing, winner.restaurant_id, listing.restaurant_id
 
 
-def _require(actual: uuid.UUID, expected: uuid.UUID, role: str) -> None:
-    if actual != expected:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, f"only the {role} can do this")
+def _require(
+    actual: uuid.UUID,
+    expected: uuid.UUID,
+    role: str,
+    *,
+    other: uuid.UUID | None = None,
+) -> None:
+    """Only the named side may do this — unless this is a demo.
+
+    ⚠️ DEMO MODE LETS ONE PERSON PLAY BOTH KITCHENS. NOTHING ELSE CHANGES.
+
+    A handover needs two parties, and a demo has one person at one screen. On a
+    laptop that was solved by holding both seeded cafés' API keys, which cannot
+    work on a public deployment: the key file is gitignored, so it is not in the
+    image, and publishing six kitchens' keys to make it work would be a worse
+    trade than this.
+
+    So when DEMO_MODE is on, EITHER party to a trade may take either side of it.
+    That is a real relaxation and it is written down here rather than hidden:
+    with it on, the buyer can verify their own delivery code, which in the real
+    product proves nothing.
+
+    What does NOT relax, in any mode: a kitchen that is not in this trade still
+    cannot touch it. That check is the one protecting somebody else's food and
+    somebody else's money, and it is the one the "prove it" buttons on the
+    deliveries screen demonstrate.
+
+    With DEMO_MODE off — which is how production ships — this is exactly the
+    strict check it always was.
+    """
+    if actual == expected:
+        return
+    if get_settings().demo_mode and other is not None and actual == other:
+        log.info(
+            "fulfilment.demo_role_swap",
+            acting_as=role,
+            actually=str(actual),
+        )
+        return
+    raise HTTPException(status.HTTP_403_FORBIDDEN, f"only the {role} can do this")
 
 
 @router.get("/{listing_id}")
@@ -150,6 +187,10 @@ async def state(
         "listing_id": str(listing.id),
         "status": listing.status,
         "kind": listing.kind,
+        # ⚠️ THE SCREEN HAS TO KNOW. Its two "prove it" buttons call an endpoint
+        # as the WRONG party and expect a 403 — which is exactly what demo mode
+        # stops happening. Without this they would report a bug that is not one.
+        "demo_mode": get_settings().demo_mode,
         "item": item.name if item else None,
         "qty": str(listing.qty),
         "unit": listing.unit,
@@ -199,7 +240,7 @@ async def my_code(
     Never available to the seller. That is the entire mechanism.
     """
     _listing, seller_id, buyer_id = await _parties(session, listing_id)
-    _require(me.id, buyer_id, "buyer")
+    _require(me.id, buyer_id, "buyer", other=seller_id)
 
     from app.delivery import issue_code
 
@@ -240,8 +281,8 @@ async def enroute(
     me: Restaurant = Depends(current_restaurant),
 ) -> dict:
     """SELLER sets off. Opens the 2-hour window."""
-    _listing, seller_id, _buyer_id = await _parties(session, listing_id)
-    _require(me.id, seller_id, "seller")
+    _listing, seller_id, buyer_id = await _parties(session, listing_id)
+    _require(me.id, seller_id, "seller", other=buyer_id)
 
     try:
         delivery = await mark_enroute(session, listing_id=listing_id)
@@ -252,7 +293,7 @@ async def enroute(
     seller = await session.get(Restaurant, seller_id)
     await send_enroute(
         session,
-        buyer_id=_buyer_id,
+        buyer_id=buyer_id,
         listing_id=listing_id,
         seller_name=seller.name if seller else "the seller",
     )
@@ -290,8 +331,8 @@ async def verify(
     Seller-only on purpose. A buyer entering their own code proves nothing —
     the point is that only someone standing in front of them can learn it.
     """
-    _listing, seller_id, _buyer_id = await _parties(session, listing_id)
-    _require(me.id, seller_id, "seller")
+    _listing, seller_id, buyer_id = await _parties(session, listing_id)
+    _require(me.id, seller_id, "seller", other=buyer_id)
 
     result = await verify_delivery_code(session, listing_id=listing_id, code=body.code)
     await session.commit()
@@ -316,8 +357,8 @@ async def inspect(
     Buyer-only on purpose. A seller who could inspect would accept their own
     delivery in full every time.
     """
-    _listing, _seller_id, buyer_id = await _parties(session, listing_id)
-    _require(me.id, buyer_id, "buyer")
+    _listing, seller_id, buyer_id = await _parties(session, listing_id)
+    _require(me.id, buyer_id, "buyer", other=seller_id)
 
     try:
         delivery = await record_inspection(
@@ -361,8 +402,8 @@ async def charge(
     actually bound to this listing; otherwise the recorded-fixture fake runs
     and the response says so.
     """
-    _listing, seller_id, _buyer_id = await _parties(session, listing_id)
-    _require(me.id, seller_id, "seller")
+    _listing, seller_id, buyer_id = await _parties(session, listing_id)
+    _require(me.id, seller_id, "seller", other=buyer_id)
 
     settings = get_settings()
     mandate = (
@@ -391,13 +432,13 @@ async def charge(
     if mandate is None or not mandate.prava_mandate_id:
         winner = await session.get(Bid, _listing.winner_bid_id)
         cap = winner.price_minor if winner else 0
-        owner_user_id = f"stockpot-{_buyer_id}"
+        owner_user_id = f"stockpot-{buyer_id}"
         # ⚠️ THE BUYER'S OWN ADDRESS, NOT ONE SHARED BY EVERY KITCHEN.
         # `settings.owner_email` is a single value for the whole deployment;
         # once real people sign up, using it would send every payment request
         # to the same person. Falls back to it so the seeded demo kitchens,
         # which have no owner, behave exactly as before.
-        buyer = await session.get(Restaurant, _buyer_id)
+        buyer = await session.get(Restaurant, buyer_id)
         payer_email = (
             (buyer.owner_email if buyer else None)
             or settings.owner_email
@@ -459,7 +500,7 @@ async def charge(
     winner_bid = await session.get(Bid, _listing.winner_bid_id)
     await send_charged(
         session,
-        buyer_id=_buyer_id,
+        buyer_id=buyer_id,
         listing_id=listing_id,
         amount_minor=outcome.charge.amount_minor,
         currency=outcome.charge.currency,

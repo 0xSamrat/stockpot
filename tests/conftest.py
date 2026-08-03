@@ -152,3 +152,23 @@ def _no_real_linq_key_in_tests(monkeypatch):
     from app.config import get_settings
 
     monkeypatch.setattr(get_settings(), "linq_api_key", None)
+
+
+@pytest.fixture(autouse=True)
+def _strict_roles_by_default(monkeypatch):
+    """⚠️ TESTS DESCRIBE THE SHIPPED PRODUCT, NOT THE DEVELOPER'S `.env`.
+
+    DEMO_MODE lets one person play both kitchens in a handover, so with it on
+    the buyer CAN verify their own code — which is the exact thing the role
+    tests exist to forbid. A laptop with DEMO_MODE=true in its `.env` therefore
+    turned those tests red while the product was fine, and worse, a laptop
+    without it would have gone green on a build that shipped the relaxation.
+
+    Same reasoning as `_isolate_from_local_env` in test_linq.py: pin the thing
+    under test rather than reading it from the environment. Production ships
+    with DEMO_MODE off, so off is the default here. A test that wants it on
+    says so.
+    """
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "demo_mode", False)

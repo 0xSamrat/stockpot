@@ -221,6 +221,8 @@ export type Fulfilment = {
   listing_id: string;
   status: string;
   kind: string;
+  /** One person may play both kitchens. The role checks are relaxed. */
+  demo_mode: boolean;
   item: string | null;
   qty: string;
   unit: string;

@@ -490,8 +490,10 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                           text: `Refused. The buyer already knows their own code, so letting them type it in would prove nothing — only the seller, standing there, can. The server said "${body.detail}" and sent back a 403.`,
                         }
                       : {
-                          tone: "bad",
-                          text: `That should have been refused and was not — it came back ${status}. THAT IS A BUG.`,
+                          text: state?.demo_mode
+                            ? `Allowed, because this demo lets one person play both kitchens — so the buyer can act as the seller on their OWN trade. Switch demo mode off and this comes back 403. What never relaxes: a kitchen that is not in this trade still cannot touch it.`
+                            : `That should have been refused and was not — it came back ${status}. THAT IS A BUG.`,
+                          tone: state?.demo_mode ? "warn" : "bad",
                         },
                   );
                 }}
@@ -672,8 +674,10 @@ export default function HandoverClient({ trades }: { trades: Trade[] }) {
                           text: `Refused. There is no way for the seller to look the code up — they have to be told it out loud, in person. The server said "${body.detail}" and sent back a 403.`,
                         }
                       : {
-                          tone: "bad",
-                          text: `That should have been refused and was not — it came back ${status}. THAT IS A BUG.`,
+                          text: state?.demo_mode
+                            ? `Allowed, because this demo lets one person play both kitchens. Switch demo mode off and this comes back 403 — and a kitchen that is not in this trade is refused either way.`
+                            : `That should have been refused and was not — it came back ${status}. THAT IS A BUG.`,
+                          tone: state?.demo_mode ? "warn" : "bad",
                         },
                   );
                 }}

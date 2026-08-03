@@ -155,7 +155,7 @@ export const Mark = ({ className = "h-7 w-7" }: P) => (
   <svg viewBox="0 0 32 32" className={className} aria-hidden>
     <rect width="32" height="32" rx="10" fill="var(--c-accent)" />
     <path
-      d="M9 13h14M11 13v7a3 3 0 0 0 3 3h4a3 3 0 0 0 3-3v-7M20 15h2.5a2 2 0 0 1 0 4H20M13 10c0-1.5 1-2 1-3M17 10c0-1.5 1-2 1-3"
+      d="M9 13h14M11 13v7a3 3 0 0 0 3 3h4a3 3 0 0 0 3-3v-7M21 15h1.5a2 2 0 0 1 0 4H21M13.5 10c0-1.5 1-2 1-3M17.5 10c0-1.5 1-2 1-3"
       stroke="var(--c-on-accent)"
       strokeWidth="1.8"
       strokeLinecap="round"
