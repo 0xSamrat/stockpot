@@ -90,3 +90,24 @@ The test we held ourselves to: could someone who has never seen this finish a de
 **And settlement is idempotent.** Charges are keyed on the listing and the delivery confirmation, enforced by a database constraint. Retry a timed-out call and it goes back with the same Prava key, so it's safe at their end too. Press the button twice and the second press moves nothing and says so.
 
 The app also always reports which client actually ran — real network or recorded fixture. A demo that narrates a real payment while quietly faking one is the worst thing we could ship.
+
+
+---
+
+# 5. Main prize / OpenAI  (1709 characters)
+
+> The prizes are OpenAI credits, so this is about where the model actually
+> sits. Distinct from the other sections: nothing here repeats the payments
+> material.
+
+**Every trading decision in this product is made by a model, and no model can move money.** That line is the whole design.
+
+When an auction opens, each kitchen's agent runs a `deliberate` step on gpt-4o-mini with tool-calling. It decides one thing: bid or don't, and at what price. What happens next — clearing the auction, verifying the delivery, charging the card — is ordinary deterministic code with no model call anywhere in it. A model that hallucinates costs us a bad bid. It cannot cost anyone a payment.
+
+**Tool-calling means it checks instead of guessing.** The agent doesn't get handed a paragraph of context and asked to imagine. It calls for what it needs: how much of this do I have, how many days of cover, what does this normally cost, how far away is the seller. So "we'd be three days short" is a number it looked up, not a sentence it produced because it sounded plausible.
+
+**Every decision is written down in the agent's own words — including the refusals.** That audit trail is a product feature, not debug logging. On the live market screen you watch kitchens turn trades down and say why: *"We can't sell 10kg when we only have 7.68kg in stock."* Most agent demos only show you the yes. The refusals are the more interesting half, because they're where you find out whether the thing is actually reasoning or just agreeing.
+
+**And the model is never the last line of defence.** Above the owner's spending limit, a human is asked by text. Above the card's ceiling, Visa itself refuses. So the model is trusted with judgement and nothing else — which is, we think, the honest place to put an LLM in a system that spends real money.
+
+Live in production, deciding real auctions, right now.
