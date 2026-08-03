@@ -45,3 +45,24 @@ Every kitchen's agent can spend money without asking. What stops that being reck
 **And we were honest about where Prava stops.** We needed to pay sellers out. Discord said Prava can't. Rather than trust that, we probed every plausible payout route against the live API alongside a nonsense control path — all 404, identically. A real answer instead of a rumour. So we built our own payout rail, with the can't-pay-twice rule enforced by a database column.
 
 Throughout, the app reports **which** client actually ran — real or fixture. A demo that narrates a real payment while quietly faking one is the worst thing we could ship.
+
+
+---
+
+# 3. "Best Agentic User Experience"  (1747 characters)
+
+**The hard part of an agent isn't making it act. It's making a person comfortable letting it.** So every screen answers the three questions an owner actually has: what did it do, why, and how do I stop it.
+
+**You can see why it said no.** Every decision an agent makes is written down in its own words — refusals included. "Selling would leave us three days short" is a real line from a real agent turning down a real trade. Most demos only show you the yes.
+
+**You control it with one number.** Set a spending limit. Under it, trades happen on their own. Over it you get a text: reply YES or NO, or just tap 👍. The wording changes to match your phone, because telling an Android owner to tap a reaction their phone doesn't have is telling them to do nothing.
+
+**It watches before it acts.** A new agent starts in shadow mode — it decides and records, and spends nothing. You read what it would have done, then hand it the keys when you're ready. Trust earned rather than asked for.
+
+**Nothing is silently greyed out.** Every disabled button says what it's waiting for: "the driver has to type your code in first — that's what proves the food arrived." Setup is one step at a time, with the next thing always named.
+
+**We publish our own rules in plain English**, on a page anyone can read — including a section for what we haven't built yet.
+
+And the unglamorous parts, which are most of it: empty screens say what to do next instead of showing three zeros, errors are written for a cook rather than a developer ("this demo's keys have gone stale" beats "401 X-API-Key required"), and every screen works in light and dark, on a phone.
+
+The test we held ourselves to: could someone who has never seen this finish a delivery without being told how?
