@@ -80,3 +80,34 @@ that batch rolled the row back while the text was already on someone's phone.
 The next pass saw no record and asked again. Forty-four identical messages
 against a table with zero rows in it. The record is committed before the message
 is sent now, because a text cannot be un-sent.
+
+---
+
+# "How your project fits into this track" — Agentic Commerce Hackathon
+
+⚠️ Same rule: retype it in your own words.
+
+## The text
+
+Most agentic commerce is one agent buying on one person's behalf. Here **both
+sides of every trade are agents.**
+
+Every kitchen runs its own. One posts food it will not get through in time; the
+others decide for themselves whether to bid, and at what price. There is no
+human on either end of the negotiation — the market clears between agents, and a
+person only appears when a spend crosses a limit they set themselves.
+
+The money is real, on real card rails. The owner approves a ceiling once with a
+passkey, and the card network itself refuses anything above it. That is the
+answer to "why would I trust an agent with my card": it is not our code
+promising to behave, it is Visa enforcing the cap. Even a hijacked agent
+physically cannot overspend.
+
+And the commerce settles against the physical world. The charge only fires after
+the buyer reads a six-character code to the driver at the door, and it is for
+what actually turned up — 12kg of a 15kg order means you pay for 12. Money moves
+only when food does.
+
+Every decision an agent makes is recorded with its reasoning, including the
+refusals. "Selling would leave us three days short" is a real line from a real
+agent declining a real trade.
