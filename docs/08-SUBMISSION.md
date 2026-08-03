@@ -148,6 +148,13 @@ when the shortage is posted — so the ceiling exists before bidding starts.
 
 ---
 
+## "Challenges I ran into" field
+
+Written up in `docs/10-CHALLENGES.md` — the five from below plus the ones found
+on the last night, each one checkable in the git history.
+
+---
+
 ## "The problem it solves" field
 
 Devfolio asks for this separately from the description. It is written up in
