@@ -85,29 +85,60 @@ is sent now, because a text cannot be un-sent.
 
 # "How your project fits into this track" — Agentic Commerce Hackathon
 
+> The prize is **Best Implementation of Prava**. So this answer leads with what
+> we do with Prava, not with general agent talk. Every claim below is something
+> a judge can check on the live site or in the git history.
+
 ⚠️ Same rule: retype it in your own words.
 
 ## The text
 
-Most agentic commerce is one agent buying on one person's behalf. Here **both
-sides of every trade are agents.**
+**Prava is not a checkout button bolted on the end. It is the safety
+mechanism the whole product rests on.**
 
-Every kitchen runs its own. One posts food it will not get through in time; the
-others decide for themselves whether to bid, and at what price. There is no
-human on either end of the negotiation — the market clears between agents, and a
-person only appears when a spend crosses a limit they set themselves.
+Every kitchen's agent can spend money without asking. What stops that being
+reckless is a Prava mandate: the owner approves a ceiling once, with a passkey,
+and the card network itself refuses anything above it. When our agent tries to
+settle over the cap it gets `THRESHOLD_EXCEEDED` — and that is not our code
+declining. It is Visa. A hijacked agent, or a bug of ours, physically cannot
+overspend. That is the honest answer to "why would I let software touch my
+card".
 
-The money is real, on real card rails. The owner approves a ceiling once with a
-passkey, and the card network itself refuses anything above it. That is the
-answer to "why would I trust an agent with my card": it is not our code
-promising to behave, it is Visa enforcing the cap. Even a hijacked agent
-physically cannot overspend.
+**We used the parts of Prava that are hard, not just the happy path.**
 
-And the commerce settles against the physical world. The charge only fires after
-the buyer reads a six-character code to the driver at the door, and it is for
-what actually turned up — 12kg of a 15kg order means you pay for 12. Money moves
-only when food does.
+- *Partial capture.* Ordered 15kg, only 12kg was usable — the charge is for 12.
+  One ₹1,400 approval settled ₹1,120, then ₹200 later, and stayed live
+  throughout.
+- *Idempotency.* Every charge is keyed on the listing and the delivery
+  confirmation, with the uniqueness enforced by a database constraint rather
+  than by our code remembering. Press charge twice and the second press moves
+  nothing and says so. A timed-out call is retried with the *same* Prava
+  idempotency key, so the retry is safe at their end too.
+- *Delivery-gated settlement.* The charge only fires after the buyer reads a
+  six-character code to the driver at the door. Money moves only when food does.
 
-Every decision an agent makes is recorded with its reasoning, including the
-refusals. "Selling would leave us three days short" is a real line from a real
-agent declining a real trade.
+**We found something in Prava their own support had wrong.**
+
+Support told us a mandate dies after a single charge. Rather than design around
+it, we tested it against the live sandbox and proved otherwise — the catch is a
+`max_charges` field that silently defaults to 1. That is almost certainly why
+their own team believed it did not work. One fingerprint now covers many trades,
+which is the difference between a demo and something an owner would actually
+leave running.
+
+We also hit the sandbox trap where the flow asks for an OTP "sent to your phone"
+that is never sent; it is a fixed value in the docs. The test card and that OTP
+now render on our own payment screen — and only in sandbox — so nobody else
+loses an evening to it.
+
+**And we were honest about where Prava stops.**
+
+We needed to pay sellers out. Discord said Prava cannot. Instead of taking that
+on trust we probed every plausible payout route against the live API alongside a
+nonsense control path — all 404, identically, which is a real answer rather than
+a rumour. So we built our own payout rail, with the can't-pay-twice rule
+enforced by a database column.
+
+Throughout, the app always reports **which** client actually ran, real or
+fixture. A demo that narrates a real payment while quietly faking one is the
+single worst thing we could ship, so the response says which it was, every time.
