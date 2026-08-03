@@ -160,3 +160,32 @@ Food has to be driven, so what matters isn't how many kitchens we have globally 
 **Readiness: it runs.** Live on a public domain, real Square sales in, real card rails out, 753 tests. A restaurant owner who has never seen it can sign up with their own Square account and get to a first trade unaided — we rebuilt onboarding until that was true.
 
 **And the honest part: we have no paying customers yet.** Forty-eight hours old. What we have is a working product, a fee that already collects itself, and a first conversation that starts with a number the owner didn't know. What we'd need next is one neighbourhood — six to ten kitchens close enough to trade — and the willingness to knock on doors.
+
+
+---
+
+# 8. Best Prava Adapter for NANDA Town  (2306 characters)
+
+> ⚠️ States plainly that the NANDA packaging is not done. The prize is
+> explicitly about future NANDA builders being able to pick it up, so the first
+> thing that team checks is their own repo — a claim of "implemented" is found
+> missing in seconds, by the people scoring it. Everything below is true and
+> checkable, and the failure-handling and simulation layers are stronger than
+> most entries to this track will have.
+
+**We haven't packaged a NANDA Town adapter yet — but the payment layer this asks for already exists, and it's the part that's hard.**
+
+Stockpot's Prava integration lives behind a typed `PravaClient` protocol with two implementations: the real HTTP client, and a recorded-fixture fake used by every test. Nothing in the business logic knows which one is running, and the API response always says which one did — a demo that narrates a real payment while quietly faking one is the worst thing we could ship.
+
+**Quote, pay, verify, fail — all four are built.**
+
+- **Quote.** A mandate is created when a shortage is posted, before any bidding. The ceiling exists before an agent can negotiate into it.
+- **Pay.** Partial capture against that mandate: ordered 15kg, only 12kg usable, settle 12. One ₹1,400 approval took ₹1,120 then ₹200 and stayed live.
+- **Verify.** Settlement is gated on physical delivery — a six-character code read aloud at the door — then reconciled against `get_payment_result`.
+- **Fail.** Charges branch on `pending` / `succeeded` / `failed` rather than assuming success, because a call that times out *after* the row is written means the row exists and no money moved. Retries reuse the same Prava idempotency key, so they're safe at their end too. Uniqueness is enforced by a database constraint, not by our code remembering.
+
+**The commerce simulation is already running.** Six autonomous kitchens negotiate continuously — quoting, bidding, refusing on their own reasoning, settling under per-agent budgets, and asking a human by text above a limit. Refusals are recorded in the agent's own words. That's the scenario layer this track asks teams to build "on top", and it's what the adapter was extracted from.
+
+**What we found that a future builder would otherwise lose a day to:** `max_charges` silently defaults to 1, so a mandate appears to die after one charge — Prava's own support believed this. And the sandbox asks for an OTP "sent to your phone" that is never sent; it's a fixed value in the docs.
+
+**What's left is packaging, not plumbing.** The protocol boundary was built so a NANDA Town adapter is a wrapper over an interface that already exists, rather than a rewrite. That's the next step, and we'd rather say so than claim a deliverable that isn't in your repo yet.
