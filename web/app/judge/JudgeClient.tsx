@@ -169,7 +169,9 @@ export default function JudgeClient({ signedIn }: { signedIn: boolean }) {
       <div className="text-center">
         <div className="chip mx-auto">
           <Spark className="h-3.5 w-3.5 text-accent" />
-          No account needed — this is the live market
+          {signedIn
+            ? "Your kitchen, asking the live market"
+            : "No account needed — this is the live market"}
         </div>
         {/* ⚠️ WAS "You are Judge's Cafe." Nobody outside a competition knows
             what that means, and this is the screen a stranger meets first.
@@ -180,8 +182,10 @@ export default function JudgeClient({ signedIn }: { signedIn: boolean }) {
         </h1>
         <p className="lede mx-auto mt-4 max-w-lg">
           Type it in plain English. Kitchens near you decide for themselves
-          whether to help — and tell you why, either way. You are borrowing a
-          demo kitchen, so this costs nothing.
+          whether to help — and tell you why, either way.{" "}
+          {signedIn
+            ? "Win one and it becomes a real delivery you take."
+            : "You are borrowing a demo kitchen, so this costs nothing."}
         </p>
       </div>
 
@@ -265,14 +269,26 @@ export default function JudgeClient({ signedIn }: { signedIn: boolean }) {
                   : "Closing now…"}
               </h2>
               <p className="mt-2 max-w-xl leading-relaxed text-dim">
-                Kitchens can still bid until the timer runs out, and the best
-                price wins. You can watch it happen on the live market — every
-                bid, and every refusal, as it lands.
+                The bids below are already in — the kitchens decided while you
+                waited. The auction stays open until the timer runs out, and
+                then the best price wins. It is all on the live market too,
+                alongside everything else trading right now.
               </p>
-              <Link href="/market" className="btn btn-accent mt-4">
-                Watch it on the live market
+              {/* ⚠️ A NEW TAB, OR THE FOLLOW-UP IS LOST.
+                  Everything below is client state. Navigating away and coming
+                  back gives a fresh page with no auction on it — so anyone who
+                  took this link never saw who won, and never got told there
+                  was a delivery waiting. The market opens alongside, and this
+                  tab keeps counting down. */}
+              <a
+                href="/market"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-accent mt-4"
+              >
+                See it on the live market
                 <ArrowRight className="h-4 w-4" />
-              </Link>
+              </a>
             </section>
           )}
 
@@ -299,9 +315,14 @@ export default function JudgeClient({ signedIn }: { signedIn: boolean }) {
                       <Truck className="h-4 w-4" />
                       Go to Deliveries
                     </Link>
-                    <Link href="/market" className="a-quiet text-sm">
+                    <a
+                      href="/market"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="a-quiet text-sm"
+                    >
                       Or see it on the market
-                    </Link>
+                    </a>
                   </div>
                   {/* Only worth saying because it is genuinely where the next
                       thing arrives — the delivery code is texted, not shown. */}

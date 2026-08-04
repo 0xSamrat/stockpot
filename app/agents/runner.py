@@ -26,7 +26,7 @@ from decimal import Decimal
 
 import redis.asyncio as aioredis
 import structlog
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.deliberate import Act, AgentContext, Decision, Deliberator
@@ -42,6 +42,11 @@ from app.models import AgentDecision, Bid, Item, Listing, Restaurant
 from app.observability import trace
 
 log = structlog.get_logger("app.agents.runner")
+
+# Defined in app/exchange/service.py, because the auction scheduler takes the
+# same lock and app/agents already imports that module. Same key on both sides
+# is the whole mechanism — see the note there.
+_ROUND_LOCK = exchange_service.ROUND_LOCK
 
 
 @dataclass(frozen=True, slots=True)
@@ -435,6 +440,7 @@ async def run_market_round(
     today: date | None = None,
     now: datetime | None = None,
     restaurant_ids: list[uuid.UUID] | None = None,
+    wait_for_lock: bool = False,
 ) -> list[AgentTurn]:
     """Every restaurant that cooks with this ingredient considers the listing.
 
@@ -465,6 +471,43 @@ async def run_market_round(
     nor sell it. Whether there is any on the shelf today is a judgement for
     the agent, and "we have none to spare" is a refusal worth showing.
     """
+    # ⚠️ ONE MARKET ROUND AT A TIME, ANYWHERE, OR POSTGRES DEADLOCKS.
+    #
+    # Two things call this: the brain worker, which loops over EVERY open
+    # auction on its tick, and the judge endpoint, which runs a round inline so
+    # the browser can show the decisions. A round holds its transaction open
+    # for as long as the agents take to think — half a minute of real model
+    # calls — and writes bids and decisions for whichever kitchens are
+    # eligible. Two of them touching the same kitchens in different orders is a
+    # textbook deadlock: `DeadlockDetectedError`, a 500 from the ask screen,
+    # and a transaction so poisoned that every later query in the request
+    # failed too.
+    #
+    # ⚠️ THE LOCK IS GLOBAL, NOT PER LISTING. Per listing was the obvious first
+    # answer and it did not work — the contention is across DIFFERENT listings
+    # that happen to involve the same restaurants, through the foreign keys
+    # every bid and decision takes. Locking the listing leaves exactly the
+    # collision that was causing this.
+    #
+    # WAITING vs SKIPPING depends on who is asking:
+    #   judge request  waits. Somebody is sitting in front of the screen and a
+    #                  round with no decisions in it is a blank page.
+    #   brain worker   skips. It runs every 30 seconds anyway, so the next tick
+    #                  picks up whatever it missed, and queueing ticks behind
+    #                  each other only builds a backlog.
+    #
+    # Transaction-scoped, so it releases on commit or rollback with nothing to
+    # clean up.
+    lock_sql = (
+        "SELECT pg_advisory_xact_lock(:k)"
+        if wait_for_lock
+        else "SELECT pg_try_advisory_xact_lock(:k)"
+    )
+    got_lock = (await session.execute(text(lock_sql), {"k": _ROUND_LOCK})).scalar()
+    if not wait_for_lock and not got_lock:
+        log.info("agents.round_already_running", listing_id=str(listing_id))
+        return []
+
     listing = await session.get(Listing, listing_id)
     if listing is None:
         return []
