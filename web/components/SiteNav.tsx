@@ -30,16 +30,22 @@ import { ArrowRight, Close, Mark, Menu } from "./icons";
   The URLs are deliberately unchanged: /judge is on the public allow-list in
   proxy.ts, scripts/check.sh probes it, and docs/04-DEMO.md walks through it.
   Renaming a label is free; renaming a route breaks four other things.
+
+  ⚠️ /judge IS NO LONGER IN THIS NAV, and the route is untouched on purpose —
+  the allow-list, the pre-flight check and the demo doc all still point at it.
+  It is reachable from the footer.
 */
 const APP_LINKS = [
   { href: "/onboarding", label: "Your kitchen" },
   { href: "/market", label: "Live market" },
   { href: "/handover", label: "Deliveries" },
   { href: "/earnings", label: "Earnings" },
-  { href: "/judge", label: "Ask the market" },
 ];
 
-const PUBLIC_LINKS = [{ href: "/judge", label: "Ask the market" }];
+/* Signed out, the header carries no links at all — just the mark and a way in.
+   "Ask the market" was the only one, and it is off the header now; the footer
+   still links it, so the page is not orphaned. */
+const PUBLIC_LINKS: { href: string; label: string }[] = [];
 
 export default function SiteNav({
   signedIn,
