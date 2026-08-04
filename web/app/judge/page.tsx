@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 
-import { ArrowRight, Chat, Check, Spark } from "@/components/icons";
+import { ArrowRight, Bolt, Chat, Check, Phone, Spark, Truck } from "@/components/icons";
 import { money } from "@/lib/api";
 
 /*
@@ -38,6 +39,13 @@ type Result = {
   decisions: Decision[];
 };
 
+/** What `GET /judge/listing/{id}` reports once the timer has run. */
+type Closed = {
+  status: string;
+  winner: string | null;
+  price_minor: number | null;
+};
+
 const EXAMPLES = [
   "I just ran out of paneer",
   "need 10kg tomato for tomorrow",
@@ -50,10 +58,27 @@ export default function JudgePage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  /*
+    ⚠️ THE PAGE USED TO SHOW THE BIDS AND THEN JUST STOP.
+
+    You typed what you had run out of, watched kitchens answer, and that was
+    the end of it — no sign the auction was still running, when it would
+    close, who won, or that a delivery was now waiting for you on another
+    screen entirely. The most interesting part of the product happened after
+    the part you could see.
+
+    So the auction is followed to its end here: a live countdown while it is
+    open, then the winner, then where to go next.
+  */
+  const [closed, setClosed] = useState<Closed | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+
   async function ask(sentence: string) {
     setBusy(true);
     setError(null);
     setResult(null);
+    setClosed(null);
+    setSecondsLeft(null);
     try {
       const res = await fetch("/api/judge", {
         method: "POST",
@@ -78,6 +103,57 @@ export default function JudgePage() {
       setBusy(false);
     }
   }
+
+  /*
+    Count down to the close, then ask the server who won.
+
+    The ref dance keeps the interval from being rebuilt on every tick — the
+    effect depends on the LISTING, which is the only thing that should restart
+    it. Polling stops the moment the auction is no longer open, so an
+    abandoned tab is not sitting on the API for ever.
+  */
+  const closedRef = useRef(closed);
+  useEffect(() => {
+    closedRef.current = closed;
+  }, [closed]);
+
+  useEffect(() => {
+    if (!result) return;
+    const closesAt = new Date(result.closes_at).getTime();
+    const listingId = result.listing_id;
+    let stop = false;
+
+    const tick = async () => {
+      if (stop) return;
+      const left = Math.max(0, Math.round((closesAt - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left > 0 || closedRef.current) return;
+
+      try {
+        const res = await fetch(`/api/judge/listing/${listingId}`);
+        if (!res.ok) return;
+        const body = await res.json();
+        if (body.status === "open") return;
+        const won = (body.bids ?? []).find(
+          (b: { won?: boolean }) => b.won,
+        );
+        setClosed({
+          status: body.status,
+          winner: won?.restaurant ?? null,
+          price_minor: won?.price_minor ?? null,
+        });
+      } catch {
+        /* a failed poll is not worth showing — the next tick tries again */
+      }
+    };
+
+    void tick();
+    const timer = setInterval(tick, 1500);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+    };
+  }, [result]);
 
   const decisions = result?.decisions ?? [];
   const bids = decisions.filter((d) => d.price_minor);
@@ -155,6 +231,81 @@ export default function JudgePage() {
             {typeof result.considered === "number" &&
               ` · ${result.considered} kitchens considered it`}
           </p>
+
+          {/* ⚠️ SAY WHAT IS HAPPENING AND WHERE IT IS HAPPENING.
+              Bids landing on this screen look like the end of the story. They
+              are the middle of it: the auction is still open, it closes on a
+              timer, and afterwards there is food to hand over on a different
+              page. Neither was said anywhere. */}
+          {!closed && (
+            <section className="surface mt-5 border-accent/40 p-5 shadow-lg sm:p-6">
+              <p className="eyebrow flex items-center gap-2 text-accent">
+                <Bolt className="h-4 w-4" />
+                Your auction is live
+              </p>
+              <h2 className="h2 mt-2">
+                {secondsLeft && secondsLeft > 0
+                  ? `Closing in ${secondsLeft} second${secondsLeft === 1 ? "" : "s"}`
+                  : "Closing now…"}
+              </h2>
+              <p className="mt-2 max-w-xl leading-relaxed text-dim">
+                Kitchens can still bid until the timer runs out, and the best
+                price wins. You can watch it happen on the live market — every
+                bid, and every refusal, as it lands.
+              </p>
+              <Link href="/market" className="btn btn-accent mt-4">
+                Watch it on the live market
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </section>
+          )}
+
+          {closed && (
+            <section className="surface mt-5 border-go/40 p-5 shadow-lg sm:p-6">
+              <p className="eyebrow flex items-center gap-2 text-go">
+                <Check className="h-4 w-4" />
+                Auction finished
+              </p>
+              {closed.winner ? (
+                <>
+                  <h2 className="h2 mt-2">
+                    {closed.winner} won it
+                    {closed.price_minor !== null &&
+                      ` for ${money(closed.price_minor)}`}
+                  </h2>
+                  <p className="mt-2 max-w-xl leading-relaxed text-dim">
+                    Now the food has to actually change hands — and nothing is
+                    charged until it does. Head to Deliveries to walk it
+                    through: the code, the hand-over, and the payment.
+                  </p>
+                  <div className="mt-4 flex flex-wrap items-center gap-4">
+                    <Link href="/handover" className="btn btn-accent">
+                      <Truck className="h-4 w-4" />
+                      Go to Deliveries
+                    </Link>
+                    <Link href="/market" className="a-quiet text-sm">
+                      Or see it on the market
+                    </Link>
+                  </div>
+                  {/* Only worth saying because it is genuinely where the next
+                      thing arrives — the delivery code is texted, not shown. */}
+                  <p className="mt-4 flex items-start gap-2 border-t border-line pt-4 text-sm text-faint">
+                    <Phone className="mt-0.5 h-4 w-4 flex-none" />
+                    Check your phone too — if you have linked a number, the
+                    delivery code and the updates are sent there.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2 className="h2 mt-2">Nobody bid this time</h2>
+                  <p className="mt-2 max-w-xl leading-relaxed text-dim">
+                    Every kitchen that looked had a reason not to, and each one
+                    is listed below. Nothing was charged and nothing is owed.
+                  </p>
+                </>
+              )}
+            </section>
+          )}
 
           {bids.length > 0 && (
             <section className="surface mt-5 overflow-hidden">
