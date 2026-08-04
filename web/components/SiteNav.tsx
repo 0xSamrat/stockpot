@@ -31,20 +31,22 @@ import { ArrowRight, Close, Mark, Menu } from "./icons";
   proxy.ts, scripts/check.sh probes it, and docs/04-DEMO.md walks through it.
   Renaming a label is free; renaming a route breaks four other things.
 
-  ⚠️ /judge IS NO LONGER IN THIS NAV, and the route is untouched on purpose —
-  the allow-list, the pre-flight check and the demo doc all still point at it.
-  It is reachable from the footer.
+  ⚠️ /judge IS IN THE SIGNED-IN NAV ONLY. See the note on PUBLIC_LINKS below.
 */
 const APP_LINKS = [
   { href: "/onboarding", label: "Your kitchen" },
   { href: "/market", label: "Live market" },
   { href: "/handover", label: "Deliveries" },
   { href: "/earnings", label: "Earnings" },
+  { href: "/judge", label: "Ask the market" },
 ];
 
-/* Signed out, the header carries no links at all — just the mark and a way in.
-   "Ask the market" was the only one, and it is off the header now; the footer
-   still links it, so the page is not orphaned. */
+/* ⚠️ SIGNED OUT, THE HEADER CARRIES NO LINKS — just the mark and a way in.
+   "Ask the market" is a tool for somebody who already has a kitchen; putting
+   it in front of a stranger sends them into the product before they have any
+   reason to be there. Signed in it is the fifth nav item, because by then it
+   is the fastest way to buy something you have run out of. The footer links
+   it either way, so a visitor who wants it can still find it. */
 const PUBLIC_LINKS: { href: string; label: string }[] = [];
 
 export default function SiteNav({
