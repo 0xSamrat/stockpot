@@ -27,7 +27,7 @@ from decimal import Decimal
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents import build_deliberator
@@ -48,18 +48,7 @@ router = APIRouter(prefix="/judge", tags=["judge"])
 
 JUDGE_RESTAURANT = "Judge's Cafe"
 DEFAULT_QTY = "10"
-# ⚠️ LONGER THAN THE AGENTS TAKE TO THINK, OR THE WINDOW DOES NOT EXIST.
-#
-# `run_market_round` below is synchronous: the listing opens, six agents each
-# make a real gpt-4o-mini call, and only then does this endpoint return. That
-# deliberation measured 28 seconds against a 25-second auction — so the auction
-# had already expired 3 seconds before the browser could draw anything, and the
-# "your auction is live, go and watch it" card could never once appear.
-#
-# 90 leaves a usable minute after the slowest deliberation seen. It does not
-# buy more bids — every agent has already decided by the time we return — it
-# buys the person who asked a chance to look at it before it closes.
-AUCTION_SECONDS = 90
+AUCTION_SECONDS = 25
 
 # A stranger types this. Cap it before it touches anything.
 MAX_REQUEST_CHARS = 200
@@ -206,18 +195,6 @@ async def declare_shortage(
 
     redis = make_redis()
     try:
-        # ⚠️ TAKE THE MARKET LOCK BEFORE CREATING THE LISTING, NOT INSIDE THE
-        # ROUND. Held inside `run_market_round` it came too late: creating the
-        # listing already contends with the brain worker's tick, so the
-        # deadlock happened before the lock was ever reached — a 500 from this
-        # endpoint and a transaction too poisoned to answer anything after it.
-        # Taken here it covers the whole request, which is the unit that must
-        # not overlap. Transaction-scoped, released on commit or rollback.
-        await session.execute(
-            text("SELECT pg_advisory_xact_lock(:k)"),
-            {"k": exchange_service.ROUND_LOCK},
-        )
-
         broadcaster.publish_local(
             "judge.request",
             {
@@ -244,15 +221,8 @@ async def declare_shortage(
             closes_in_seconds=AUCTION_SECONDS,
         )
 
-        # Waits for the round lock rather than skipping: somebody is watching
-        # this happen, and a result with no decisions in it is a blank screen.
         turns = await run_market_round(
-            session,
-            redis,
-            build_deliberator(),
-            listing_id=listing.id,
-            note=body.text,
-            wait_for_lock=True,
+            session, redis, build_deliberator(), listing_id=listing.id, note=body.text
         )
     finally:
         await redis.aclose()

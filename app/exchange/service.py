@@ -37,17 +37,6 @@ from app.models import Bid, Item, Listing, Restaurant
 
 log = structlog.get_logger("app.exchange.service")
 
-# ⚠️ ONE KEY FOR THE WHOLE MARKET, SHARED WITH app/agents/runner.py.
-#
-# A market round and an auction close both write to listings and bids, from
-# opposite directions, and a round holds its transaction open for as long as
-# the agents take to think. Postgres caught the overlap as a deadlock. Both
-# sides now take this, so they simply cannot run at the same time.
-#
-# It lives HERE rather than in app/agents because app/agents already imports
-# this module; the other direction would be a cycle.
-ROUND_LOCK = 0x5709C40D  # "stockpot round"
-
 DEFAULT_AUCTION_SECONDS = 30
 
 
@@ -431,22 +420,7 @@ async def close_due_listings(
     now: datetime | None = None,
     limit: int = 100,
 ) -> list[str]:
-    """One scheduler tick. Returns the listing ids it resolved.
-
-    ⚠️ IT DELIBERATELY DOES NOT TAKE `ROUND_LOCK`.
-
-    Closing an auction and running a market round do contend — both write
-    listings and bids — and taking the round lock here looked like the tidy
-    fix. It is not: a round holds that lock for as long as the agents take to
-    think, the judge endpoint waits on the same lock, and the three of them
-    queue behind each other until an ask that should take thirty seconds never
-    returns at all. Measured, on 4 Aug: the ask screen hung past two minutes.
-
-    A deadlock between a close and a round is caught by Postgres, logged as
-    `scheduler.close_failed`, and retried on the next tick a second later. A
-    hung request is not recoverable and the person is watching it. The noisier
-    failure is the better one here.
-    """
+    """One scheduler tick. Returns the listing ids it resolved."""
     due = await timers.pop_due(redis, timers.AUCTION_CLOSE, now=now, limit=limit)
     closed: list[str] = []
     for listing_id in due:
