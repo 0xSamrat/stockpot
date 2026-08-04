@@ -66,9 +66,6 @@ export default function Home() {
               <ArrowRight className="h-3.5 w-3.5" />
             </span>
           </Link>
-          <Link href="/judge" className="btn btn-ghost btn-lg">
-            Try it as a judge
-          </Link>
         </div>
         <p className="mt-3 text-sm text-faint">
           No card needed. Selling never needs one.
